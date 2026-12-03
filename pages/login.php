@@ -13,7 +13,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email    = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    // Tìm người dùng theo email
     $stmt = mysqli_prepare($conn,
         'SELECT id, full_name, email, password, role FROM users WHERE email = ?');
     mysqli_stmt_bind_param($stmt, 's', $email);
@@ -22,7 +21,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user   = mysqli_fetch_assoc($result);
     mysqli_stmt_close($stmt);
 
-    // Có người dùng và mật khẩu khớp với bản băm
     if ($user && password_verify($password, $user['password'])) {
         login_user($user);
 
@@ -36,33 +34,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Email hoặc mật khẩu không đúng.';
     }
 }
+
+$page_title = 'Đăng nhập — PhòngTrọ';
+$page_css   = ['auth.css'];
 ?>
 <?php include __DIR__ . '/../components/header.php'; ?>
 
-<div class="form-box">
-  <h2>Đăng nhập</h2>
-
-  <?php if (isset($_GET['registered'])): ?>
-    <div class="alert alert-success">Đăng ký thành công! Hãy đăng nhập.</div>
-  <?php endif; ?>
-
-  <?php if ($error !== ''): ?>
-    <div class="alert alert-error"><?= e($error) ?></div>
-  <?php endif; ?>
-
-  <form method="post" action="login.php">
-    <div class="form-group">
-      <label>Email</label>
-      <input type="text" name="email" value="<?= e($email) ?>">
+<div class="auth-wrapper">
+  <div class="form-box">
+    <div class="form-header">
+      <div class="auth-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      </div>
+      <h2>Đăng nhập</h2>
+      <p>Chào mừng bạn quay lại với PhòngTrọ</p>
     </div>
-    <div class="form-group">
-      <label>Mật khẩu</label>
-      <input type="password" name="password">
-    </div>
-    <button class="btn" type="submit">Đăng nhập</button>
-  </form>
 
-  <p>Chưa có tài khoản? <a href="register.php">Đăng ký</a></p>
+    <?php if (isset($_GET['registered'])): ?>
+      <div class="alert alert-success">Đăng ký thành công! Hãy đăng nhập để tiếp tục.</div>
+    <?php endif; ?>
+
+    <?php if ($error !== ''): ?>
+      <div class="alert alert-error"><?= e($error) ?></div>
+    <?php endif; ?>
+
+    <form method="post" action="login.php">
+      <div class="form-group">
+        <label for="login_email">Email</label>
+        <input id="login_email" type="email" name="email" required placeholder="example@email.com" value="<?= e($email) ?>">
+      </div>
+      <div class="form-group">
+        <label for="login_password">Mật khẩu</label>
+        <div class="password-field">
+          <input id="login_password" type="password" name="password" required placeholder="Nhập mật khẩu">
+          <button type="button" class="toggle-password" data-target="login_password" aria-label="Hiện hoặc ẩn mật khẩu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <button class="btn btn-block" type="submit">Đăng nhập</button>
+    </form>
+
+    <p class="form-footer">Chưa có tài khoản? <a href="register.php">Đăng ký ngay</a></p>
+
+    <div class="demo-hint">
+      <strong>Tài khoản mẫu:</strong><br>
+      Chủ trọ: <code>chutro@test.com</code> / <code>password</code><br>
+      Sinh viên: <code>sinhvien@test.com</code> / <code>password</code>
+    </div>
+  </div>
 </div>
+
+<script>
+document.querySelectorAll('.toggle-password').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var input = document.getElementById(btn.getAttribute('data-target'));
+    if (!input) return;
+    input.type = input.type === 'password' ? 'text' : 'password';
+  });
+});
+</script>
 
 <?php include __DIR__ . '/../components/footer.php'; ?>

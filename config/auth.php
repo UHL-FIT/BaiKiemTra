@@ -55,5 +55,65 @@ function require_role($role) {
 
 // Chống XSS: luôn bọc dữ liệu khi in ra HTML (xem hướng dẫn trong tài liệu nhóm)
 function e($text) {
-    return htmlspecialchars($text ?? '', ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars((string)($text ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+function format_price($price) {
+    return number_format((int)$price, 0, ',', '.') . 'đ';
+}
+
+function first_initial($name) {
+    $name = trim((string)($name ?? ''));
+    if ($name === '') {
+        return 'U';
+    }
+    if (function_exists('mb_substr') && function_exists('mb_strtoupper')) {
+        return mb_strtoupper(mb_substr($name, 0, 1, 'UTF-8'), 'UTF-8');
+    }
+    return strtoupper(substr($name, 0, 1));
+}
+
+function room_image_url($image) {
+    $image = trim((string)($image ?? ''));
+    if ($image === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $image)) {
+        return $image;
+    }
+    $clean = ltrim(str_replace('\\', '/', $image), '/');
+    return BASE_URL . $clean;
+}
+
+function set_flash($type, $message) {
+    $_SESSION['flash'] = [
+        'type'    => $type,
+        'message' => $message,
+    ];
+}
+
+function get_flash() {
+    if (!isset($_SESSION['flash'])) {
+        return null;
+    }
+    $flash = $_SESSION['flash'];
+    unset($_SESSION['flash']);
+    return $flash;
+}
+
+function csrf_token() {
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verify_csrf() {
+    $token = $_POST['csrf_token'] ?? '';
+    return is_string($token) && isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+}
+
+function is_current_route($needle) {
+    $uri = $_SERVER['REQUEST_URI'] ?? '';
+    return strpos($uri, $needle) !== false;
 }
