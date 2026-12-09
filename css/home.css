@@ -58,7 +58,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  max-width: 880px;
+  max-width: 1040px;
   margin: 28px auto 0;
   padding: 10px;
   border-radius: 16px;
@@ -71,7 +71,7 @@
   flex: 1.2;
   align-items: center;
   gap: 10px;
-  min-width: 190px;
+  min-width: 180px;
   padding: 0 12px;
   border-radius: 11px;
   background: #f1f5f9;
@@ -80,7 +80,12 @@
 
 .search-field-price {
   flex: 0.9;
-  min-width: 160px;
+  min-width: 155px;
+}
+
+.search-field-area {
+  flex: 0.9;
+  min-width: 155px;
 }
 
 .search-field-status {

@@ -117,3 +117,11 @@ function is_current_route($needle) {
     $uri = $_SERVER['REQUEST_URI'] ?? '';
     return strpos($uri, $needle) !== false;
 }
+
+function format_area($area) {
+    if ($area === null || $area === '') {
+        return '';
+    }
+    // number_format luôn cho ra dạng "20.0", nên cắt số 0 rồi cắt dấu chấm là an toàn
+    return rtrim(rtrim(number_format((float)$area, 1, '.', ''), '0'), '.');
+}

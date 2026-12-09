@@ -29,6 +29,8 @@
             <li><a href="<?= BASE_URL ?>pages/profile.php">Hồ sơ cá nhân</a></li>
             <?php if (current_user()['role'] === 'landlord'): ?>
               <li><a href="<?= BASE_URL ?>landlord/index.php">Kênh quản lý chủ trọ</a></li>
+            <?php elseif (current_user()['role'] === 'student'): ?>
+              <li><a href="<?= BASE_URL ?>pages/my_requests.php">Yêu cầu thuê của tôi</a></li>
             <?php endif; ?>
             <li><a href="<?= BASE_URL ?>pages/logout.php">Đăng xuất</a></li>
           <?php else: ?>

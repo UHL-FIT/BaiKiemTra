@@ -3,7 +3,7 @@ require_once __DIR__ . '/../config/auth.php';
 $page_title = $page_title ?? 'PhòngTrọ — Tìm phòng trọ sinh viên';
 $page_css   = $page_css ?? [];
 $is_landlord_layout = $is_landlord_layout ?? false;
-$user = current_user();
+$nav_user = current_user();
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -44,14 +44,18 @@ $user = current_user();
       <a class="nav-link <?= is_current_route('pages/home.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/home.php">Trang chủ</a>
       <a class="nav-link <?= is_current_route('status=available') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/home.php?status=available#rooms">Phòng còn trống</a>
       <?php if (is_logged_in()): ?>
-        <?php if ($user['role'] === 'landlord'): ?>
+        <?php if ($nav_user['role'] === 'landlord'): ?>
           <a class="nav-link <?= is_current_route('/landlord/') ? 'active' : '' ?>" href="<?= BASE_URL ?>landlord/index.php">
             <span class="nav-dot"></span>Quản lý trọ
           </a>
+        <?php elseif ($nav_user['role'] === 'student'): ?>
+          <a class="nav-link <?= is_current_route('pages/my_requests.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/my_requests.php">
+            Yêu cầu của tôi
+          </a>
         <?php endif; ?>
         <a class="nav-link nav-user <?= is_current_route('pages/profile.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/profile.php">
-          <span class="nav-avatar"><?= e(first_initial($user['full_name'])) ?></span>
-          <span><?= e($user['full_name']) ?></span>
+          <span class="nav-avatar"><?= e(first_initial($nav_user['full_name'])) ?></span>
+          <span><?= e($nav_user['full_name']) ?></span>
         </a>
         <a class="nav-link nav-logout" href="<?= BASE_URL ?>pages/logout.php">Đăng xuất</a>
       <?php else: ?>

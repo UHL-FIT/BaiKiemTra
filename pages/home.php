@@ -7,6 +7,7 @@ $page_css   = ['home.css'];
 // Lấy tham số tìm kiếm & lọc
 $keyword   = trim($_GET['keyword'] ?? '');
 $max_price = trim($_GET['max_price'] ?? '');
+$min_area  = trim($_GET['min_area'] ?? '');
 $status    = trim($_GET['status'] ?? '');
 $sort      = trim($_GET['sort'] ?? 'newest');
 
@@ -59,6 +60,12 @@ if ($max_price !== '' && is_numeric($max_price) && (int)$max_price > 0) {
     $params[] = (int)$max_price;
 }
 
+if ($min_area !== '' && is_numeric($min_area) && (float)$min_area > 0) {
+    $sql     .= " AND r.area >= ?";
+    $types   .= 'd';                 // d = số thập phân (double)
+    $params[] = (float)$min_area;
+}
+
 if ($status !== '') {
     $sql     .= " AND r.status = ?";
     $types   .= 's';
@@ -94,7 +101,7 @@ if ($stmt) {
     mysqli_stmt_close($stmt);
 }
 
-$has_filter = ($keyword !== '' || $max_price !== '' || $status !== '' || $sort !== 'newest');
+$has_filter = ($keyword !== '' || $max_price !== '' || $min_area !== '' || $status !== '' || $sort !== 'newest');
 
 include __DIR__ . '/../components/header.php';
 ?>
@@ -115,6 +122,10 @@ include __DIR__ . '/../components/header.php';
     <div class="search-field search-field-price">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-.6-1.4-1-2.5-1-1.7 0-3 .9-3 2s1.3 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.1 0-2-.4-2.6-1"/><path d="M12 6.5v11"/></svg>
       <input type="number" name="max_price" min="0" step="100000" placeholder="Giá tối đa (VNĐ)" value="<?= e($max_price) ?>">
+    </div>
+    <div class="search-field search-field-area">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6"/><path d="M3 3v6"/><path d="M21 3h-6"/><path d="M21 3v6"/><path d="M3 21h6"/><path d="M3 21v-6"/><path d="M21 21h-6"/><path d="M21 21v-6"/></svg>
+      <input type="number" name="min_area" min="0" step="5" placeholder="Diện tích tối thiểu (m²)" value="<?= e($min_area) ?>">
     </div>
     <div class="search-field search-field-status">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
@@ -142,7 +153,7 @@ include __DIR__ . '/../components/header.php';
   <div class="chip-list">
     <span class="chip-label">Gợi ý nhanh:</span>
     <a class="filter-chip <?= !$has_filter ? 'active' : '' ?>" href="home.php#rooms">Tất cả</a>
-    <a class="filter-chip <?= $status === 'available' && $keyword === '' && $max_price === '' ? 'active' : '' ?>" href="home.php?status=available#rooms">Còn trống</a>
+    <a class="filter-chip <?= $status === 'available' && $keyword === '' && $max_price === '' && $min_area === '' ? 'active' : '' ?>" href="home.php?status=available#rooms">Còn trống</a>
     <a class="filter-chip <?= $max_price === '2500000' ? 'active' : '' ?>" href="home.php?max_price=2500000&status=available#rooms">Dưới 2.5 triệu</a>
     <a class="filter-chip <?= $max_price === '3000000' ? 'active' : '' ?>" href="home.php?max_price=3000000#rooms">Dưới 3 triệu</a>
     <a class="filter-chip <?= strcasecmp($keyword, 'Thanh Xuân') === 0 ? 'active' : '' ?>" href="home.php?keyword=Thanh+Xu%C3%A2n#rooms">Thanh Xuân</a>
@@ -155,6 +166,7 @@ include __DIR__ . '/../components/header.php';
   <form class="sort-control" method="get" action="home.php#rooms">
     <input type="hidden" name="keyword" value="<?= e($keyword) ?>">
     <input type="hidden" name="max_price" value="<?= e($max_price) ?>">
+    <input type="hidden" name="min_area" value="<?= e($min_area) ?>">
     <input type="hidden" name="status" value="<?= e($status) ?>">
     <label for="sortSelect">Sắp xếp:</label>
     <select id="sortSelect" name="sort" onchange="this.form.submit()">
@@ -220,7 +232,7 @@ include __DIR__ . '/../components/header.php';
           <?php endif; ?>
           <div class="card-meta">
             <?php if (!empty($room['area'])): ?>
-              <span class="meta-chip"><?= e(rtrim(rtrim((string)$room['area'], '0'), '.')) ?> m²</span>
+              <span class="meta-chip"><?= e(format_area($room['area'])) ?> m²</span>
             <?php endif; ?>
             <?php if (!empty($room['max_people'])): ?>
               <span class="meta-chip">Tối đa <?= (int)$room['max_people'] ?> người</span>

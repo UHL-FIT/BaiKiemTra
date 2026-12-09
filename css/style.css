@@ -417,6 +417,7 @@ img {
   font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .badge-available {
@@ -442,6 +443,11 @@ img {
 .badge-muted {
   background: #f1f5f9;
   color: var(--muted);
+}
+
+.badge-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 /* =========================

@@ -39,6 +39,16 @@ CREATE TABLE tenants (
   FOREIGN KEY (landlord_id) REFERENCES users(id),
   FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE SET NULL
 );
+CREATE TABLE rental_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  room_id INT NOT NULL,
+  student_id INT NOT NULL,
+  message TEXT,
+  status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE,
+  FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE
+);
 
 -- DỮ LIỆU MẪU (mật khẩu của cả 2 tài khoản là: password)
 INSERT INTO users (full_name, email, phone, password, role) VALUES
@@ -52,3 +62,7 @@ INSERT INTO rooms (owner_id, room_code, address, price, area, max_people, descri
 
 INSERT INTO tenants (landlord_id, room_id, full_name, phone, email) VALUES
 (1, 3, 'Lê Minh Khoa', '0903333333', 'khoa@test.com');
+
+INSERT INTO rental_requests (room_id, student_id, message, status) VALUES
+(1, 2, 'Em là sinh viên năm 2, muốn xem phòng vào cuối tuần ạ.', 'pending'),
+(2, 2, 'Em muốn thuê phòng này từ đầu tháng sau.', 'rejected');

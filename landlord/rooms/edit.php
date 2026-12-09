@@ -61,6 +61,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $status = 'available';
         }
 
+        // Chặn chuyển sang 'Còn trống' nếu số người thuê hiện tại đã đạt mức tối đa
+        if (empty($errors) && $status === 'available' && $max_people !== '' && (int)$max_people > 0) {
+            $stmtTC = mysqli_prepare($conn, 'SELECT COUNT(*) AS cnt FROM tenants WHERE room_id = ?');
+            mysqli_stmt_bind_param($stmtTC, 'i', $room_id);
+            mysqli_stmt_execute($stmtTC);
+            $resTC = mysqli_stmt_get_result($stmtTC);
+            $rowTC = mysqli_fetch_assoc($resTC);
+            mysqli_stmt_close($stmtTC);
+
+            $curTC = (int)($rowTC['cnt'] ?? 0);
+            if ($curTC >= (int)$max_people) {
+                $errors[] = 'Phòng đang có ' . $curTC . '/' . (int)$max_people . ' người thuê (đã đủ chỗ), không thể đặt trạng thái Còn trống.';
+            }
+        }
+
         $newImage = $currentImg;
         if (empty($errors)) {
             if ($removeImage && (!isset($_FILES['image']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE)) {

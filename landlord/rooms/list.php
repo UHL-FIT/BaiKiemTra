@@ -7,13 +7,43 @@ $landlord_id = current_user_id();
 // Đổi nhanh trạng thái phòng qua POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['toggle_room_id'])) {
     if (verify_csrf()) {
-        $toggle_id = (int)$_POST['toggle_room_id'];
+        $toggle_id   = (int)$_POST['toggle_room_id'];
         $next_status = ($_POST['next_status'] ?? '') === 'rented' ? 'rented' : 'available';
-        $stmtUpd = mysqli_prepare($conn, 'UPDATE rooms SET status = ? WHERE id = ? AND owner_id = ?');
-        mysqli_stmt_bind_param($stmtUpd, 'sii', $next_status, $toggle_id, $landlord_id);
-        mysqli_stmt_execute($stmtUpd);
-        mysqli_stmt_close($stmtUpd);
-        set_flash('success', 'Đã cập nhật trạng thái phòng.');
+
+        // Kiểm tra phòng và số người đang thuê trước khi mở trống
+        $stmtChk = mysqli_prepare(
+            $conn,
+            'SELECT r.room_code, r.max_people,
+                    (SELECT COUNT(*) FROM tenants t WHERE t.room_id = r.id) AS tenant_count
+             FROM rooms r
+             WHERE r.id = ? AND r.owner_id = ?'
+        );
+        mysqli_stmt_bind_param($stmtChk, 'ii', $toggle_id, $landlord_id);
+        mysqli_stmt_execute($stmtChk);
+        $resChk   = mysqli_stmt_get_result($stmtChk);
+        $room_chk = mysqli_fetch_assoc($resChk);
+        mysqli_stmt_close($stmtChk);
+
+        if (!$room_chk) {
+            set_flash('error', 'Không tìm thấy phòng cần cập nhật.');
+        } elseif (
+            $next_status === 'available'
+            && !empty($room_chk['max_people'])
+            && (int)$room_chk['tenant_count'] >= (int)$room_chk['max_people']
+        ) {
+            set_flash(
+                'error',
+                'Phòng ' . $room_chk['room_code'] . ' đã đủ số người tối đa ('
+                . (int)$room_chk['tenant_count'] . '/' . (int)$room_chk['max_people']
+                . ' người). Vui lòng xóa hoặc chuyển bớt người thuê trước khi mở trống.'
+            );
+        } else {
+            $stmtUpd = mysqli_prepare($conn, 'UPDATE rooms SET status = ? WHERE id = ? AND owner_id = ?');
+            mysqli_stmt_bind_param($stmtUpd, 'sii', $next_status, $toggle_id, $landlord_id);
+            mysqli_stmt_execute($stmtUpd);
+            mysqli_stmt_close($stmtUpd);
+            set_flash('success', 'Đã cập nhật trạng thái phòng ' . $room_chk['room_code'] . '.');
+        }
     } else {
         set_flash('error', 'Phiên làm việc hết hạn, vui lòng thử lại.');
     }
@@ -144,7 +174,7 @@ include __DIR__ . '/../../components/header.php';
                 </td>
                 <td><strong><?= e(format_price($room['price'])) ?></strong>/tháng</td>
                 <td>
-                  <div class="cell-title"><?= !empty($room['area']) ? e(rtrim(rtrim((string)$room['area'], '0'), '.')) . ' m²' : '—' ?></div>
+                  <div class="cell-title"><?= !empty($room['area']) ? e(format_area($room['area'])) . ' m²' : '—' ?></div>
                   <div class="cell-sub">Tối đa <?= !empty($room['max_people']) ? (int)$room['max_people'] . ' người' : '—' ?></div>
                 </td>
                 <td><?= (int)$room['tenant_count'] ?> người</td>

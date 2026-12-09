@@ -49,6 +49,33 @@ if ($room) {
     }
 }
 
+// Lấy trạng thái yêu cầu gần nhất của sinh viên hiện tại đối với phòng này
+$auth_user             = current_user();
+$has_pending_request   = false;
+$latest_request_status = '';
+if ($room && $auth_user && $auth_user['role'] === 'student') {
+    $student_id = (int)current_user_id();
+    $stmtReq = mysqli_prepare(
+        $conn,
+        "SELECT status FROM rental_requests
+         WHERE room_id = ? AND student_id = ?
+         ORDER BY (status = 'pending') DESC, id DESC
+         LIMIT 1"
+    );
+    if ($stmtReq) {
+        mysqli_stmt_bind_param($stmtReq, 'ii', $room_id, $student_id);
+        mysqli_stmt_execute($stmtReq);
+        $resReq = mysqli_stmt_get_result($stmtReq);
+        if ($req_row = mysqli_fetch_assoc($resReq)) {
+            $latest_request_status = $req_row['status'];
+            $has_pending_request   = ($latest_request_status === 'pending');
+        }
+        mysqli_stmt_close($stmtReq);
+    }
+}
+
+$flash = get_flash();
+
 include __DIR__ . '/../components/header.php';
 ?>
 
@@ -61,6 +88,10 @@ include __DIR__ . '/../components/header.php';
     <span>Không tìm thấy phòng</span>
   <?php endif; ?>
 </nav>
+
+<?php if ($flash): ?>
+  <div class="alert alert-<?= $flash['type'] === 'error' ? 'error' : 'success' ?>"><?= e($flash['message']) ?></div>
+<?php endif; ?>
 
 <?php if (!$room): ?>
   <div class="empty-state">
@@ -116,7 +147,7 @@ include __DIR__ . '/../components/header.php';
           </div>
           <div class="spec-item">
             <span class="spec-label">Diện tích</span>
-            <span class="spec-value"><?= !empty($room['area']) ? e(rtrim(rtrim((string)$room['area'], '0'), '.')) . ' m²' : 'Đang cập nhật' ?></span>
+            <span class="spec-value"><?= !empty($room['area']) ? e(format_area($room['area'])) . ' m²' : 'Đang cập nhật' ?></span>
           </div>
           <div class="spec-item">
             <span class="spec-label">Số người tối đa</span>
@@ -177,6 +208,41 @@ include __DIR__ . '/../components/header.php';
         <?php endif; ?>
       </div>
 
+      <?php if (!$auth_user): ?>
+        <div class="detail-section" style="margin-top:20px;">
+          <h3 style="font-size:16px;margin-bottom:8px;">Gửi yêu cầu thuê phòng</h3>
+          <p class="section-sub" style="margin-bottom:12px;">Đăng nhập bằng tài khoản sinh viên để gửi yêu cầu thuê trực tiếp cho chủ trọ.</p>
+          <a class="btn btn-block" href="<?= BASE_URL ?>pages/login.php">Đăng nhập để gửi yêu cầu</a>
+        </div>
+      <?php elseif ($auth_user['role'] === 'student'): ?>
+        <div class="detail-section" style="margin-top:20px;">
+          <h3 style="font-size:16px;margin-bottom:10px;">Gửi yêu cầu thuê phòng</h3>
+          <?php if (!$isAvailable): ?>
+            <?php if ($latest_request_status === 'approved'): ?>
+              <div class="alert alert-success" style="margin-bottom:0;">Yêu cầu thuê phòng này của bạn đã được chủ trọ duyệt!</div>
+            <?php else: ?>
+              <div class="alert alert-info" style="margin-bottom:0;">Phòng đã có người thuê.</div>
+            <?php endif; ?>
+          <?php elseif ($has_pending_request): ?>
+            <div class="alert alert-info" style="margin-bottom:0;">Bạn đã gửi yêu cầu, đang chờ chủ trọ duyệt.</div>
+          <?php else: ?>
+            <?php if ($latest_request_status === 'rejected'): ?>
+              <div class="alert alert-error" style="margin-bottom:14px;">Yêu cầu trước đây của bạn đã bị từ chối. Nếu phòng vẫn còn trống, bạn có thể gửi lại yêu cầu mới bên dưới.</div>
+            <?php endif; ?>
+            <form method="post" action="<?= BASE_URL ?>pages/request_send.php">
+              <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+              <input type="hidden" name="room_id" value="<?= (int)$room['id'] ?>">
+              <div class="form-group">
+                <label for="req_message">Lời nhắn gửi chủ trọ (tùy chọn)</label>
+                <textarea id="req_message" name="message" maxlength="500" placeholder="VD: Em là sinh viên năm 2, muốn hẹn xem phòng vào cuối tuần ạ..."></textarea>
+                <span class="form-hint">Tối đa 500 ký tự.</span>
+              </div>
+              <button class="btn btn-block" type="submit">Gửi yêu cầu thuê</button>
+            </form>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
+
       <div class="safety-note">
         <strong>Lưu ý cho sinh viên:</strong> Hãy đến xem phòng trực tiếp, kiểm tra đồng hồ điện nước và đọc kỹ hợp đồng trước khi đặt cọc.
       </div>
@@ -225,7 +291,7 @@ include __DIR__ . '/../components/header.php';
               </p>
               <div class="card-meta">
                 <?php if (!empty($rel['area'])): ?>
-                  <span class="meta-chip"><?= e(rtrim(rtrim((string)$rel['area'], '0'), '.')) ?> m²</span>
+                  <span class="meta-chip"><?= e(format_area($rel['area'])) ?> m²</span>
                 <?php endif; ?>
                 <?php if (!empty($rel['max_people'])): ?>
                   <span class="meta-chip">Tối đa <?= (int)$rel['max_people'] ?> người</span>
