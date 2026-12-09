@@ -17,11 +17,12 @@
   top: 84px;
   width: 260px;
   flex-shrink: 0;
-  padding: 18px 14px;
+  padding: 20px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
 }
 
 .sidebar-profile {
