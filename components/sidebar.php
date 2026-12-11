@@ -5,8 +5,10 @@ $sidebar_is_dashboard  = strpos($sidebar_uri, '/landlord/index.php') !== false |
 $sidebar_is_rooms      = strpos($sidebar_uri, '/landlord/rooms/') !== false;
 $sidebar_is_rooms_add  = strpos($sidebar_uri, '/landlord/rooms/add.php') !== false;
 $sidebar_is_requests   = strpos($sidebar_uri, '/landlord/requests/') !== false;
+$sidebar_is_payments   = strpos($sidebar_uri, '/landlord/payments/') !== false;
 $sidebar_is_tenants    = strpos($sidebar_uri, '/landlord/tenants/') !== false;
 $sidebar_is_tenants_add = strpos($sidebar_uri, '/landlord/tenants/add.php') !== false;
+$sidebar_unread_chat   = ($sidebar_user && isset($conn)) ? chat_unread_total($conn, $sidebar_user) : 0;
 
 // Đếm số yêu cầu đang chờ duyệt (pending) của chủ trọ hiện tại
 $sidebar_pending_count = 0;
@@ -51,6 +53,17 @@ if (!empty($sidebar_user['id']) && isset($conn)) {
       <span style="flex:1;">Yêu cầu thuê</span>
       <?php if ($sidebar_pending_count > 0): ?>
         <span class="badge badge-orange" style="padding:2px 8px;font-size:11px;"><?= (int)$sidebar_pending_count ?></span>
+      <?php endif; ?>
+    </a>
+    <a class="sidebar-link <?= $sidebar_is_payments ? 'active' : '' ?>" href="<?= BASE_URL ?>landlord/payments/list.php">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9.5c-.5-.6-1.4-1-2.5-1-1.7 0-3 .9-3 2s1.3 1.8 3 2 3 .9 3 2-1.3 2-3 2c-1.1 0-2-.4-2.6-1"/><path d="M12 6.5v11"/></svg>
+      <span>Thanh toán &amp; Giải ngân</span>
+    </a>
+    <a class="sidebar-link" href="<?= BASE_URL ?>pages/messages.php">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span style="flex:1;">Tin nhắn &amp; Hỗ trợ</span>
+      <?php if ($sidebar_unread_chat > 0): ?>
+        <span class="badge badge-orange" style="padding:2px 8px;font-size:11px;"><?= (int)$sidebar_unread_chat ?></span>
       <?php endif; ?>
     </a>
   </div>

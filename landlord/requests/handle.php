@@ -50,17 +50,27 @@ if (!$request_row) {
 $target_room_id = (int)$request_row['room_id'];
 $room_code      = $request_row['room_code'];
 
-// TRƯỜNG HỢP 1: Từ chối yêu cầu
+// TRƯỜNG HỢP 1: Từ chối yêu cầu -> tự động hoàn tiền nếu khách đã thanh toán
 if ($action === 'reject') {
-    $stmtReject = mysqli_prepare(
-        $conn,
-        "UPDATE rental_requests SET status = 'rejected' WHERE id = ?"
-    );
-    mysqli_stmt_bind_param($stmtReject, 'i', $request_id);
-    mysqli_stmt_execute($stmtReject);
-    mysqli_stmt_close($stmtReject);
+    mysqli_begin_transaction($conn);
+    try {
+        $stmtReject = mysqli_prepare(
+            $conn,
+            "UPDATE rental_requests SET status = 'rejected' WHERE id = ? AND status = 'pending'"
+        );
+        mysqli_stmt_bind_param($stmtReject, 'i', $request_id);
+        mysqli_stmt_execute($stmtReject);
+        mysqli_stmt_close($stmtReject);
 
-    set_flash('success', 'Đã từ chối yêu cầu thuê phòng ' . $room_code . '.');
+        $pay_result = payment_close_for_request($conn, $request_id);
+        mysqli_commit($conn);
+
+        set_flash('success', 'Đã từ chối yêu cầu thuê phòng ' . $room_code . '.'
+            . ($pay_result === 'refunded' ? ' Tiền khách đã thanh toán được hoàn lại tự động.' : ''));
+    } catch (Throwable $e) {
+        mysqli_rollback($conn);
+        set_flash('error', 'Có lỗi xảy ra khi từ chối yêu cầu, vui lòng thử lại.');
+    }
     header('Location: list.php');
     exit;
 }
@@ -75,6 +85,19 @@ if ($request_row['room_status'] !== 'available') {
 mysqli_begin_transaction($conn);
 
 try {
+    // Chỉ được chấp nhận khi web ĐANG GIỮ tiền khách đã thanh toán
+    $stmtPay = mysqli_prepare($conn, 'SELECT id, status, payout_amount FROM payments WHERE request_id = ? FOR UPDATE');
+    mysqli_stmt_bind_param($stmtPay, 'i', $request_id);
+    mysqli_stmt_execute($stmtPay);
+    $payRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtPay));
+    mysqli_stmt_close($stmtPay);
+
+    if (!$payRow || $payRow['status'] !== 'held') {
+        mysqli_rollback($conn);
+        set_flash('error', 'Khách chưa hoàn tất thanh toán (hoặc web chưa xác minh khoản tiền) nên chưa thể chấp nhận cho thuê phòng ' . $room_code . '.');
+        header('Location: list.php');
+        exit;
+    }
     // Khóa và kiểm tra lại trạng thái + sức chứa phòng ngay trong transaction
     $stmtLock = mysqli_prepare(
         $conn,
@@ -132,7 +155,20 @@ try {
     mysqli_stmt_execute($stmtRoom);
     mysqli_stmt_close($stmtRoom);
 
-    // (c) Tự động từ chối tất cả các yêu cầu 'pending' khác của CÙNG phòng đó
+    // (c) Tự động từ chối tất cả các yêu cầu 'pending' khác của CÙNG phòng đó + hoàn tiền cho họ
+    $other_ids = [];
+    $stmtOthers = mysqli_prepare(
+        $conn,
+        "SELECT id FROM rental_requests WHERE room_id = ? AND id != ? AND status = 'pending'"
+    );
+    mysqli_stmt_bind_param($stmtOthers, 'ii', $target_room_id, $request_id);
+    mysqli_stmt_execute($stmtOthers);
+    $resOthers = mysqli_stmt_get_result($stmtOthers);
+    while ($o = mysqli_fetch_assoc($resOthers)) {
+        $other_ids[] = (int)$o['id'];
+    }
+    mysqli_stmt_close($stmtOthers);
+
     $stmtRejectOthers = mysqli_prepare(
         $conn,
         "UPDATE rental_requests
@@ -142,6 +178,20 @@ try {
     mysqli_stmt_bind_param($stmtRejectOthers, 'ii', $target_room_id, $request_id);
     mysqli_stmt_execute($stmtRejectOthers);
     mysqli_stmt_close($stmtRejectOthers);
+
+    foreach ($other_ids as $oid) {
+        payment_close_for_request($conn, $oid);
+    }
+
+    // (c2) Giải ngân khoản tiền web đang giữ cho chủ trọ (đã trừ phí nền tảng)
+    $pay_id = (int)$payRow['id'];
+    $stmtRelease = mysqli_prepare(
+        $conn,
+        "UPDATE payments SET status = 'released', released_at = NOW() WHERE id = ? AND status = 'held'"
+    );
+    mysqli_stmt_bind_param($stmtRelease, 'i', $pay_id);
+    mysqli_stmt_execute($stmtRelease);
+    mysqli_stmt_close($stmtRelease);
 
     // (d) Tự động ghi sinh viên vào danh sách người thuê (tenants) của phòng nếu chưa có
     $student_email = $request_row['student_email'] ?? '';
@@ -176,7 +226,7 @@ try {
     }
 
     mysqli_commit($conn);
-    set_flash('success', 'Đã xác nhận yêu cầu thuê! Sinh viên đã được thêm vào danh sách người thuê của phòng ' . $room_code . '.');
+    set_flash('success', 'Đã chấp nhận cho thuê phòng ' . $room_code . '! PhòngTrọ đã giải ngân ' . format_price($payRow['payout_amount']) . ' cho bạn (đã trừ phí nền tảng ' . payment_fee_percent() . ').');
 } catch (Throwable $e) {
     mysqli_rollback($conn);
     set_flash('error', 'Có lỗi xảy ra khi duyệt yêu cầu, vui lòng thử lại.');

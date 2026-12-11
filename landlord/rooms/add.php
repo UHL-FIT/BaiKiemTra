@@ -121,8 +121,25 @@ include __DIR__ . '/../../components/header.php';
         <div class="form-group">
           <label for="price">Giá thuê mỗi tháng (VNĐ) <span class="label-required">*</span></label>
           <input id="price" type="number" name="price" required min="100000" step="50000" placeholder="VD: 2500000" value="<?= e($price) ?>">
+          <span class="form-hint" id="feeHint">Phí nền tảng <?= e(payment_fee_percent()) ?> được trừ khi khách thuê thành công qua web.</span>
         </div>
       </div>
+      <script>
+      (function () {
+        var input = document.getElementById('price');
+        var hint = document.getElementById('feeHint');
+        var rate = <?= json_encode(PLATFORM_FEE_RATE) ?>, months = <?= (int)RENT_PAYMENT_MONTHS ?>;
+        function fmt(n) { return Math.round(n).toLocaleString('vi-VN') + 'đ'; }
+        function update() {
+          var p = parseInt(input.value, 10);
+          if (!p || p <= 0) { hint.textContent = 'Phí nền tảng ' + (rate * 100) + '% được trừ khi khách thuê thành công qua web.'; return; }
+          var total = p * months, fee = Math.round(total * rate);
+          hint.textContent = 'Khách trả trước ' + fmt(total) + ' (cọc + tháng đầu) → phí nền tảng ' + (rate * 100) + '% = ' + fmt(fee) + ' → bạn nhận ' + fmt(total - fee) + '.';
+        }
+        input.addEventListener('input', update);
+        update();
+      })();
+      </script>
 
       <div class="form-group">
         <label for="address">Địa chỉ phòng trọ <span class="label-required">*</span></label>

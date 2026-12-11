@@ -6,11 +6,13 @@ $student_id = (int)current_user_id();
 
 // Lấy danh sách yêu cầu của sinh viên hiện tại, JOIN sang bảng rooms và users (chủ trọ)
 $sql = "SELECT rr.id, rr.room_id, rr.message, rr.status, rr.created_at,
-               r.room_code, r.address, r.price, r.image,
-               u.full_name AS owner_name, u.phone AS owner_phone, u.email AS owner_email
+               r.room_code, r.address, r.price, r.image, r.owner_id,
+               u.full_name AS owner_name, u.phone AS owner_phone, u.email AS owner_email,
+               p.id AS pay_id, p.status AS pay_status, p.amount AS pay_amount
         FROM rental_requests rr
         JOIN rooms r ON rr.room_id = r.id
         JOIN users u ON r.owner_id = u.id
+        LEFT JOIN payments p ON p.request_id = rr.id
         WHERE rr.student_id = ?
         ORDER BY rr.created_at DESC, rr.id DESC";
 
@@ -64,6 +66,7 @@ include __DIR__ . '/../components/header.php';
           <th>Chủ trọ &amp; Liên hệ</th>
           <th>Lời nhắn của bạn</th>
           <th>Ngày gửi</th>
+          <th>Thanh toán</th>
           <th>Trạng thái</th>
           <th>Thao tác</th>
         </tr>
@@ -78,6 +81,9 @@ include __DIR__ . '/../components/header.php';
             } elseif ($status === 'rejected') {
                 $badge_class = 'badge-danger';
                 $badge_label = 'Bị từ chối';
+            } elseif ($status === 'cancelled') {
+                $badge_class = 'badge-muted';
+                $badge_label = 'Đã hủy';
             } else {
                 $badge_class = 'badge-orange';
                 $badge_label = 'Chờ duyệt';
@@ -122,13 +128,33 @@ include __DIR__ . '/../components/header.php';
             <td style="white-space:nowrap;color:var(--text-secondary);font-size:13px;">
               <?= e(date('d/m/Y H:i', strtotime($req_item['created_at']))) ?>
             </td>
+            <td style="white-space:nowrap;">
+              <?php [$pay_label, $pay_badge] = payment_status_info($req_item['pay_status']); ?>
+              <span class="badge <?= $pay_badge ?>"><?= e($pay_label) ?></span>
+              <?php if (!empty($req_item['pay_amount'])): ?>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:4px;"><?= e(format_price($req_item['pay_amount'])) ?></div>
+              <?php endif; ?>
+            </td>
             <td>
               <span class="badge <?= $badge_class ?>"><?= $badge_label ?></span>
             </td>
             <td>
-              <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>pages/room_detail.php?id=<?= (int)$req_item['room_id'] ?>">
-                Xem phòng
-              </a>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <?php if (!empty($req_item['pay_id'])): ?>
+                  <a class="btn btn-sm <?= $req_item['pay_status'] === 'awaiting_payment' && $status === 'pending' ? 'btn-orange' : 'btn-outline' ?>" href="<?= BASE_URL ?>pages/checkout.php?id=<?= (int)$req_item['pay_id'] ?>">
+                    <?= $req_item['pay_status'] === 'awaiting_payment' && $status === 'pending' ? 'Thanh toán ngay' : 'Chi tiết thanh toán' ?>
+                  </a>
+                <?php endif; ?>
+                <a class="btn btn-outline btn-sm" href="<?= BASE_URL ?>pages/messages.php?with=<?= (int)$req_item['owner_id'] ?>&room=<?= (int)$req_item['room_id'] ?>">Nhắn chủ trọ</a>
+                <?php if ($status === 'pending' && !empty($req_item['pay_id'])): ?>
+                  <form method="post" action="<?= BASE_URL ?>pages/payment_action.php" onsubmit="return confirm('Hủy yêu cầu thuê này? Nếu đã thanh toán, tiền sẽ được hoàn lại tự động.');">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="payment_id" value="<?= (int)$req_item['pay_id'] ?>">
+                    <input type="hidden" name="action" value="cancel">
+                    <button class="btn btn-soft-danger btn-sm" type="submit" style="width:100%;">Hủy yêu cầu</button>
+                  </form>
+                <?php endif; ?>
+              </div>
             </td>
           </tr>
         <?php endforeach; ?>

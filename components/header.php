@@ -4,6 +4,7 @@ $page_title = $page_title ?? 'PhòngTrọ — Tìm phòng trọ sinh viên';
 $page_css   = $page_css ?? [];
 $is_landlord_layout = $is_landlord_layout ?? false;
 $nav_user = current_user();
+$nav_unread = ($nav_user && isset($conn)) ? chat_unread_total($conn, $nav_user) : 0;
 ?>
 <!DOCTYPE html>
 <html lang="vi">
@@ -44,7 +45,11 @@ $nav_user = current_user();
       <a class="nav-link <?= is_current_route('pages/home.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/home.php">Trang chủ</a>
       <a class="nav-link <?= is_current_route('status=available') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/home.php?status=available#rooms">Phòng còn trống</a>
       <?php if (is_logged_in()): ?>
-        <?php if ($nav_user['role'] === 'landlord'): ?>
+        <?php if ($nav_user['role'] === 'admin'): ?>
+          <a class="nav-link <?= is_current_route('/admin/') ? 'active' : '' ?>" href="<?= BASE_URL ?>admin/index.php">
+            <span class="nav-dot"></span>Quản trị thanh toán
+          </a>
+        <?php elseif ($nav_user['role'] === 'landlord'): ?>
           <a class="nav-link <?= is_current_route('/landlord/') ? 'active' : '' ?>" href="<?= BASE_URL ?>landlord/index.php">
             <span class="nav-dot"></span>Quản lý trọ
           </a>
@@ -53,6 +58,12 @@ $nav_user = current_user();
             Yêu cầu của tôi
           </a>
         <?php endif; ?>
+        <a class="nav-link <?= is_current_route('pages/messages.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/messages.php">
+          <?= $nav_user['role'] === 'admin' ? 'Hỗ trợ KH' : 'Tin nhắn' ?>
+          <?php if ($nav_unread > 0): ?>
+            <span class="nav-unread"><?= (int)$nav_unread ?></span>
+          <?php endif; ?>
+        </a>
         <a class="nav-link nav-user <?= is_current_route('pages/profile.php') ? 'active' : '' ?>" href="<?= BASE_URL ?>pages/profile.php">
           <span class="nav-avatar"><?= e(first_initial($nav_user['full_name'])) ?></span>
           <span><?= e($nav_user['full_name']) ?></span>

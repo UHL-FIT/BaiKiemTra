@@ -6,6 +6,17 @@ if (session_status() === PHP_SESSION_NONE) { //Bằng nhau hoàn toàn
 // Tên thư mục dự án trong htdocs. CẢ NHÓM PHẢI ĐẶT CÙNG TÊN.
 define('BASE_URL', '/BaiKiemTra/');
 
+// ===== Cấu hình thanh toán giữ tiền trung gian (mô phỏng) =====
+define('PLATFORM_FEE_RATE', 0.05);          // Phí nền tảng 5% trừ vào tiền giải ngân cho chủ trọ
+define('RENT_PAYMENT_MONTHS', 2);           // Khách trả trước: 1 tháng cọc + 1 tháng đầu
+define('PLATFORM_BANK_ID', 'MB');           // Mã ngân hàng theo chuẩn VietQR (minh họa)
+define('PLATFORM_BANK_NAME', 'MB Bank');
+define('PLATFORM_BANK_ACCOUNT', '0123456789');
+define('PLATFORM_ACCOUNT_NAME', 'CONG TY PHONGTRO');
+
+// ===== Cấu hình chat =====
+define('CHAT_MAX_UPLOAD_BYTES', 200 * 1024 * 1024); // 200MB / file ảnh hoặc video
+
 require_once __DIR__ . '/database.php';
 
 function is_logged_in() {
@@ -125,3 +136,6 @@ function format_area($area) {
     // number_format luôn cho ra dạng "20.0", nên cắt số 0 rồi cắt dấu chấm là an toàn
     return rtrim(rtrim(number_format((float)$area, 1, '.', ''), '0'), '.');
 }
+
+require_once __DIR__ . '/payment.php';
+require_once __DIR__ . '/chat.php';

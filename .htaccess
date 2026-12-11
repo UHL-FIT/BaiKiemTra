@@ -1,0 +1,7 @@
+# Cho phép tải lên ảnh hoặc video trong chat tối đa 200MB
+<IfModule php_module>
+  php_value upload_max_filesize 205M
+  php_value post_max_size 210M
+  php_value max_execution_time 300
+  php_value max_input_time 300
+</IfModule>

@@ -6,16 +6,18 @@ $landlord_id   = (int)current_user_id();
 $keyword       = trim($_GET['keyword'] ?? '');
 $status_filter = trim($_GET['status'] ?? '');
 
-if (!in_array($status_filter, ['pending', 'approved', 'rejected'], true)) {
+if (!in_array($status_filter, ['pending', 'approved', 'rejected', 'cancelled'], true)) {
     $status_filter = '';
 }
 
-$sql = "SELECT rr.id, rr.room_id, rr.message, rr.status, rr.created_at,
+$sql = "SELECT rr.id, rr.room_id, rr.student_id, rr.message, rr.status, rr.created_at,
                r.room_code, r.address, r.price, r.status AS room_status,
-               u.full_name AS student_name, u.phone AS student_phone, u.email AS student_email
+               u.full_name AS student_name, u.phone AS student_phone, u.email AS student_email,
+               p.status AS pay_status, p.amount AS pay_amount, p.payout_amount AS pay_payout, p.code AS pay_code
         FROM rental_requests rr
         JOIN rooms r ON rr.room_id = r.id
         JOIN users u ON rr.student_id = u.id
+        LEFT JOIN payments p ON p.request_id = rr.id
         WHERE r.owner_id = ?";
 $types  = 'i';
 $params = [$landlord_id];
@@ -66,7 +68,7 @@ include __DIR__ . '/../../components/header.php';
     <div class="page-topbar">
       <div>
         <h1>Yêu cầu thuê phòng</h1>
-        <p>Xem thông tin sinh viên đăng ký thuê và xác nhận hoặc từ chối yêu cầu.</p>
+        <p>Khách thanh toán trước, PhòngTrọ giữ tiền trung gian. Bạn chấp nhận cho thuê → web giải ngân (trừ phí <?= e(payment_fee_percent()) ?>). Từ chối → khách được hoàn tiền tự động.</p>
       </div>
       <div class="topbar-actions">
         <a class="btn btn-outline" href="<?= BASE_URL ?>landlord/rooms/list.php">Danh sách phòng</a>
@@ -84,6 +86,7 @@ include __DIR__ . '/../../components/header.php';
         <option value="pending" <?= $status_filter === 'pending' ? 'selected' : '' ?>>Chờ duyệt</option>
         <option value="approved" <?= $status_filter === 'approved' ? 'selected' : '' ?>>Đã duyệt</option>
         <option value="rejected" <?= $status_filter === 'rejected' ? 'selected' : '' ?>>Đã từ chối</option>
+        <option value="cancelled" <?= $status_filter === 'cancelled' ? 'selected' : '' ?>>Khách đã hủy</option>
       </select>
       <button class="btn" type="submit">Lọc</button>
       <?php if ($keyword !== '' || $status_filter !== ''): ?>
@@ -108,6 +111,7 @@ include __DIR__ . '/../../components/header.php';
               <th>Phòng đăng ký</th>
               <th>Lời nhắn</th>
               <th>Ngày gửi</th>
+              <th>Thanh toán</th>
               <th>Trạng thái</th>
               <th>Thao tác</th>
             </tr>
@@ -122,6 +126,9 @@ include __DIR__ . '/../../components/header.php';
                 } elseif ($req_status === 'rejected') {
                     $badge_class = 'badge-danger';
                     $badge_label = 'Đã từ chối';
+                } elseif ($req_status === 'cancelled') {
+                    $badge_class = 'badge-muted';
+                    $badge_label = 'Khách đã hủy';
                 } else {
                     $badge_class = 'badge-orange';
                     $badge_label = 'Chờ duyệt';
@@ -162,32 +169,47 @@ include __DIR__ . '/../../components/header.php';
                 <td style="white-space:nowrap;font-size:13px;color:var(--text-secondary);">
                   <?= e(date('d/m/Y H:i', strtotime($req_item['created_at']))) ?>
                 </td>
+                <td style="white-space:nowrap;">
+                  <?php [$pay_label, $pay_badge] = payment_status_info($req_item['pay_status']); ?>
+                  <span class="badge <?= $pay_badge ?>"><?= e($pay_label) ?></span>
+                  <?php if (!empty($req_item['pay_amount'])): ?>
+                    <div class="cell-sub" style="margin-top:4px;">
+                      Khách trả <?= e(format_price($req_item['pay_amount'])) ?><br>
+                      Bạn nhận <strong><?= e(format_price($req_item['pay_payout'])) ?></strong>
+                    </div>
+                  <?php endif; ?>
+                </td>
                 <td>
                   <span class="badge <?= $badge_class ?>"><?= $badge_label ?></span>
                 </td>
                 <td>
+                  <?php $can_approve = ($req_item['pay_status'] === 'held'); ?>
                   <?php if ($req_status === 'pending'): ?>
                     <div class="action-group">
                       <form method="post" action="handle.php" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="request_id" value="<?= (int)$req_item['id'] ?>">
                         <input type="hidden" name="action" value="approve">
-                        <button type="submit" class="btn btn-sm" onclick="return confirm('Xác nhận duyệt yêu cầu này? Phòng sẽ chuyển sang trạng thái Đã thuê và các yêu cầu chờ khác của phòng này sẽ bị từ chối.');">
-                          Xác nhận
+                        <button type="submit" class="btn btn-sm" <?= $can_approve ? '' : 'disabled title="Chờ khách thanh toán và web xác minh tiền"' ?> onclick="return confirm('Chấp nhận cho thuê? Phòng sẽ chuyển sang Đã thuê, web giải ngân tiền cho bạn và các yêu cầu khác của phòng này sẽ bị từ chối (hoàn tiền tự động).');">
+                          Chấp nhận
                         </button>
                       </form>
                       <form method="post" action="handle.php" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                         <input type="hidden" name="request_id" value="<?= (int)$req_item['id'] ?>">
                         <input type="hidden" name="action" value="reject">
-                        <button type="submit" class="btn btn-soft-danger btn-sm" onclick="return confirm('Bạn có chắc muốn từ chối yêu cầu này?');">
+                        <button type="submit" class="btn btn-soft-danger btn-sm" onclick="return confirm('Bạn có chắc muốn từ chối yêu cầu này? Nếu khách đã thanh toán, tiền sẽ được hoàn lại tự động.');">
                           Từ chối
                         </button>
                       </form>
                     </div>
+                    <?php if (!$can_approve): ?>
+                      <div class="cell-sub" style="margin-top:6px;">Chờ khách thanh toán</div>
+                    <?php endif; ?>
                   <?php else: ?>
                     <span class="cell-sub">Đã xử lý</span>
                   <?php endif; ?>
+                  <a class="btn btn-outline btn-sm" style="margin-top:6px;" href="<?= BASE_URL ?>pages/messages.php?with=<?= (int)$req_item['student_id'] ?>&room=<?= (int)$req_item['room_id'] ?>">Nhắn tin</a>
                 </td>
               </tr>
             <?php endforeach; ?>

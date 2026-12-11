@@ -33,7 +33,7 @@ if ($room_id <= 0) {
 }
 
 // 1. Truy vấn lại database để chắc chắn phòng tồn tại và còn trống
-$stmtRoom = mysqli_prepare($conn, 'SELECT id, room_code, status FROM rooms WHERE id = ?');
+$stmtRoom = mysqli_prepare($conn, 'SELECT id, room_code, status, owner_id, price FROM rooms WHERE id = ?');
 mysqli_stmt_bind_param($stmtRoom, 'i', $room_id);
 mysqli_stmt_execute($stmtRoom);
 $resRoom    = mysqli_stmt_get_result($stmtRoom);
@@ -69,16 +69,35 @@ if ($existing_req) {
     exit;
 }
 
-// 3. Lưu yêu cầu thuê mới vào bảng rental_requests
+// 3. Lưu yêu cầu thuê mới + tạo phiếu thanh toán giữ tiền trung gian (cùng 1 transaction)
 $message_db = ($message !== '') ? $message : null;
-$stmtInsert = mysqli_prepare(
-    $conn,
-    'INSERT INTO rental_requests (room_id, student_id, message) VALUES (?, ?, ?)'
-);
-mysqli_stmt_bind_param($stmtInsert, 'iis', $room_id, $student_id, $message_db);
-mysqli_stmt_execute($stmtInsert);
-mysqli_stmt_close($stmtInsert);
+mysqli_begin_transaction($conn);
+try {
+    $stmtInsert = mysqli_prepare(
+        $conn,
+        'INSERT INTO rental_requests (room_id, student_id, message) VALUES (?, ?, ?)'
+    );
+    mysqli_stmt_bind_param($stmtInsert, 'iis', $room_id, $student_id, $message_db);
+    mysqli_stmt_execute($stmtInsert);
+    $new_request_id = (int)mysqli_insert_id($conn);
+    mysqli_stmt_close($stmtInsert);
 
-set_flash('success', 'Đã gửi yêu cầu thuê phòng ' . $found_room['room_code'] . '! Vui lòng chờ chủ trọ phản hồi.');
-header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
+    $payment_id = payment_create(
+        $conn,
+        $new_request_id,
+        $student_id,
+        (int)$found_room['owner_id'],
+        $room_id,
+        (int)$found_room['price']
+    );
+    mysqli_commit($conn);
+} catch (Throwable $e) {
+    mysqli_rollback($conn);
+    set_flash('error', 'Không thể tạo yêu cầu thuê, vui lòng thử lại.');
+    header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
+    exit;
+}
+
+set_flash('success', 'Đã tạo yêu cầu thuê phòng ' . $found_room['room_code'] . '. Vui lòng thanh toán để chủ trọ có thể xác nhận — tiền sẽ được PhòngTrọ giữ an toàn cho đến khi chủ trọ đồng ý.');
+header('Location: ' . BASE_URL . 'pages/checkout.php?id=' . $payment_id);
 exit;

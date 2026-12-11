@@ -26,6 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($user['role'] === 'landlord') {
             header('Location: ' . BASE_URL . 'landlord/index.php');
+        } elseif ($user['role'] === 'admin') {
+            header('Location: ' . BASE_URL . 'admin/index.php');
         } else {
             header('Location: ' . BASE_URL . 'index.php');
         }
@@ -80,7 +82,8 @@ $page_css   = ['auth.css'];
     <div class="demo-hint">
       <strong>Tài khoản mẫu:</strong><br>
       Chủ trọ: <code>chutro@test.com</code> / <code>password</code><br>
-      Sinh viên: <code>sinhvien@test.com</code> / <code>password</code>
+      Sinh viên: <code>sinhvien@test.com</code> / <code>password</code><br>
+      Nhân viên hỗ trợ: <code>admin@test.com</code> / <code>password</code>
     </div>
   </div>
 </div>

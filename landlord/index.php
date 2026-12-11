@@ -89,6 +89,7 @@ include __DIR__ . '/../components/header.php';
       </div>
       <div class="topbar-actions">
         <a class="btn btn-outline" href="<?= BASE_URL ?>landlord/requests/list.php">Yêu cầu thuê</a>
+        <a class="btn btn-outline" href="<?= BASE_URL ?>landlord/payments/list.php">Thanh toán</a>
         <a class="btn btn-outline" href="<?= BASE_URL ?>landlord/tenants/add.php">+ Thêm người thuê</a>
         <a class="btn btn-orange" href="<?= BASE_URL ?>landlord/rooms/add.php">+ Đăng phòng mới</a>
       </div>
