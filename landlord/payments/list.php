@@ -21,8 +21,9 @@ $stats = chat_fetch_one(
     'i', [$landlord_id]
 ) ?? [];
 
-$sql = "SELECT p.*, r.room_code, r.address, s.full_name AS student_name, s.email AS student_email
+$sql = "SELECT p.*, rr.occupant_count, r.room_code, r.address, s.full_name AS student_name, s.email AS student_email
         FROM payments p
+        JOIN rental_requests rr ON rr.id = p.request_id
         JOIN rooms r ON r.id = p.room_id
         JOIN users s ON s.id = p.student_id
         WHERE p.landlord_id = ?";
@@ -121,7 +122,7 @@ include __DIR__ . '/../../components/header.php';
               <th>Mã GD</th>
               <th>Phòng</th>
               <th>Khách thuê</th>
-              <th>Khách thanh toán</th>
+              <th>Tổng phiếu</th>
               <th>Phí (<?= e(payment_fee_percent()) ?>)</th>
               <th>Bạn thực nhận</th>
               <th>Trạng thái</th>
@@ -138,12 +139,17 @@ include __DIR__ . '/../../components/header.php';
                 </td>
                 <td><a href="<?= BASE_URL ?>pages/room_detail.php?id=<?= (int)$p['room_id'] ?>">Phòng <?= e($p['room_code']) ?></a></td>
                 <td>
-                  <div class="cell-title"><?= e($p['student_name']) ?></div>
+                  <div class="cell-title"><?= e($p['student_name']) ?> · <?= (int)$p['occupant_count'] ?> người</div>
                   <div class="cell-sub"><?= e($p['student_email']) ?></div>
                 </td>
-                <td><?= e(format_price($p['amount'])) ?></td>
-                <td style="color:var(--muted);">-<?= e(format_price($p['fee_amount'])) ?></td>
-                <td><strong><?= e(format_price($p['payout_amount'])) ?></strong></td>
+                <td>
+                  <?= e(format_price($p['amount'])) ?>
+                  <?php if ($p['occupant_count'] > 1 && in_array($p['status'], ['awaiting_payment', 'refunded'], true)): ?>
+                    <div class="cell-sub"><?= $p['status'] === 'refunded' ? 'Đã hoàn' : 'Đã báo' ?> <?= e(format_price(reported_amount(payment_shares($conn, $p['id'])))) ?></div>
+                  <?php endif; ?>
+                </td>
+                <td class="cell-sub"><?= $p['status'] === 'released' ? e(format_price($p['fee_amount'])) : '—' ?></td>
+                <td><strong><?= $p['status'] === 'released' ? e(format_price($p['payout_amount'])) : '—' ?></strong></td>
                 <td><span class="badge <?= $badge ?>"><?= e($lbl) ?></span></td>
                 <td style="white-space:nowrap;font-size:13px;color:var(--text-secondary);">
                   <?php

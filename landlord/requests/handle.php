@@ -24,213 +24,70 @@ if ($request_id <= 0 || !in_array($action, ['approve', 'reject'], true)) {
     exit;
 }
 
-// Kiểm tra yêu cầu có tồn tại, thuộc phòng của chủ trọ này và đang ở trạng thái 'pending'
-$stmt = mysqli_prepare(
-    $conn,
-    "SELECT rr.id, rr.room_id, rr.student_id, rr.status,
-            r.room_code, r.status AS room_status, r.max_people,
-            u.full_name AS student_name, u.phone AS student_phone, u.email AS student_email
-     FROM rental_requests rr
-     JOIN rooms r ON rr.room_id = r.id
-     JOIN users u ON rr.student_id = u.id
-     WHERE rr.id = ? AND r.owner_id = ? AND rr.status = 'pending'"
-);
-mysqli_stmt_bind_param($stmt, 'ii', $request_id, $landlord_id);
-mysqli_stmt_execute($stmt);
-$res         = mysqli_stmt_get_result($stmt);
-$request_row = mysqli_fetch_assoc($res);
-mysqli_stmt_close($stmt);
-
-if (!$request_row) {
-    set_flash('error', 'Yêu cầu không tồn tại, không thuộc quyền quản lý hoặc đã được xử lý trước đó.');
-    header('Location: list.php');
-    exit;
-}
-
-$target_room_id = (int)$request_row['room_id'];
-$room_code      = $request_row['room_code'];
-
-// TRƯỜNG HỢP 1: Từ chối yêu cầu -> tự động hoàn tiền nếu khách đã thanh toán
-if ($action === 'reject') {
-    mysqli_begin_transaction($conn);
-    try {
-        $stmtReject = mysqli_prepare(
-            $conn,
-            "UPDATE rental_requests SET status = 'rejected' WHERE id = ? AND status = 'pending'"
-        );
-        mysqli_stmt_bind_param($stmtReject, 'i', $request_id);
-        mysqli_stmt_execute($stmtReject);
-        mysqli_stmt_close($stmtReject);
-
-        $pay_result = payment_close_for_request($conn, $request_id);
-        mysqli_commit($conn);
-
-        set_flash('success', 'Đã từ chối yêu cầu thuê phòng ' . $room_code . '.'
-            . ($pay_result === 'refunded' ? ' Tiền khách đã thanh toán được hoàn lại tự động.' : ''));
-    } catch (Throwable $e) {
-        mysqli_rollback($conn);
-        set_flash('error', 'Có lỗi xảy ra khi từ chối yêu cầu, vui lòng thử lại.');
-    }
-    header('Location: list.php');
-    exit;
-}
-
-// TRƯỜNG HỢP 2: Xác nhận (Duyệt) yêu cầu -> Dùng TRANSACTION để đảm bảo toàn vẹn dữ liệu
-if ($request_row['room_status'] !== 'available') {
-    set_flash('error', 'Phòng ' . $room_code . ' đã ở trạng thái đã thuê, không thể duyệt thêm yêu cầu.');
-    header('Location: list.php');
-    exit;
-}
-
-mysqli_begin_transaction($conn);
-
+$conn->begin_transaction();
 try {
-    // Chỉ được chấp nhận khi web ĐANG GIỮ tiền khách đã thanh toán
-    $stmtPay = mysqli_prepare($conn, 'SELECT id, status, payout_amount FROM payments WHERE request_id = ? FOR UPDATE');
-    mysqli_stmt_bind_param($stmtPay, 'i', $request_id);
-    mysqli_stmt_execute($stmtPay);
-    $payRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtPay));
-    mysqli_stmt_close($stmtPay);
-
-    if (!$payRow || $payRow['status'] !== 'held') {
-        mysqli_rollback($conn);
-        set_flash('error', 'Khách chưa hoàn tất thanh toán (hoặc web chưa xác minh khoản tiền) nên chưa thể chấp nhận cho thuê phòng ' . $room_code . '.');
-        header('Location: list.php');
-        exit;
+    $stmt = $conn->prepare('SELECT room_id FROM rental_requests WHERE id = ?');
+    $stmt->execute([$request_id]);
+    $room = lock_room($conn, (int)$stmt->get_result()->fetch_column());
+    if (!$room || (int)$room['owner_id'] !== $landlord_id) {
+        throw new DomainException('Bạn không có quyền xử lý yêu cầu này.');
     }
-    // Khóa và kiểm tra lại trạng thái + sức chứa phòng ngay trong transaction
-    $stmtLock = mysqli_prepare(
-        $conn,
-        'SELECT status, max_people FROM rooms WHERE id = ? AND owner_id = ? FOR UPDATE'
-    );
-    mysqli_stmt_bind_param($stmtLock, 'ii', $target_room_id, $landlord_id);
-    mysqli_stmt_execute($stmtLock);
-    $resLock  = mysqli_stmt_get_result($stmtLock);
-    $roomLock = mysqli_fetch_assoc($resLock);
-    mysqli_stmt_close($stmtLock);
-
-    if (!$roomLock || $roomLock['status'] !== 'available') {
-        mysqli_rollback($conn);
-        set_flash('error', 'Phòng ' . $room_code . ' hiện đã có người thuê, không thể duyệt yêu cầu này.');
-        header('Location: list.php');
-        exit;
+    $stmt = $conn->prepare("SELECT rr.*, u.full_name, u.phone, u.email
+        FROM rental_requests rr JOIN users u ON rr.student_id = u.id
+        WHERE rr.id = ? AND rr.room_id = ? AND rr.status = 'pending' FOR UPDATE");
+    $stmt->execute([$request_id, $room['id']]);
+    $request = $stmt->get_result()->fetch_assoc();
+    if (!$request) {
+        throw new DomainException('Yêu cầu không tồn tại hoặc đã được xử lý.');
     }
 
-    // Kiểm tra số người đang ở trong phòng (bảng tenants) không vượt quá max_people
-    $stmtCnt = mysqli_prepare($conn, 'SELECT COUNT(*) AS cnt FROM tenants WHERE room_id = ?');
-    mysqli_stmt_bind_param($stmtCnt, 'i', $target_room_id);
-    mysqli_stmt_execute($stmtCnt);
-    $resCnt  = mysqli_stmt_get_result($stmtCnt);
-    $rowCnt  = mysqli_fetch_assoc($resCnt);
-    mysqli_stmt_close($stmtCnt);
+    if ($action === 'reject') {
+        $conn->prepare("UPDATE rental_requests SET status = 'rejected' WHERE id = ?")->execute([$request_id]);
+        $result = payment_close_for_request($conn, $request_id);
+        $message = 'Đã từ chối yêu cầu thuê phòng ' . $room['room_code'] . '.'
+            . ($result === 'refunded' ? ' Các khoản đã báo chuyển được hoàn lại.' : '');
+    } else {
+        $count = (int)$request['occupant_count'];
+        check_booking_capacity($room, $count);
+        $stmt = $conn->prepare('SELECT * FROM payments WHERE request_id = ? FOR UPDATE');
+        $stmt->execute([$request_id]);
+        $payment = $stmt->get_result()->fetch_assoc();
+        if (!$payment || $payment['status'] !== 'held') {
+            throw new DomainException('Chỉ có thể duyệt khi PhòngTrọ đã xác nhận nhận đủ tiền.');
+        }
+        $shares = payment_shares($conn, $payment['id'], true);
+        if ($count > 1 && (count($shares) !== $count || reported_amount($shares) !== (int)$payment['amount'])) {
+            throw new DomainException('Thông tin thanh toán của nhóm chưa đầy đủ.');
+        }
 
-    $current_tenants = (int)($rowCnt['cnt'] ?? 0);
-    $max_people      = !empty($roomLock['max_people']) ? (int)$roomLock['max_people'] : 0;
+        $stmt = $conn->prepare('SELECT id FROM tenants WHERE room_id = ? AND email = ? FOR UPDATE');
+        $stmt->execute([$room['id'], $request['email']]);
+        if ($stmt->get_result()->num_rows) {
+            throw new DomainException('Người đứng tên đã có trong danh sách người thuê phòng này.');
+        }
+        $add = $conn->prepare('INSERT INTO tenants (landlord_id, room_id, full_name, phone, email) VALUES (?, ?, ?, ?, ?)');
+        $add->execute([$landlord_id, $room['id'], $request['full_name'], $request['phone'], $request['email']]);
+        for ($i = 2; $i <= $count; $i++) {
+            $add->execute([$landlord_id, $room['id'], $shares[$i]['full_name'], null, null]);
+        }
+        $conn->prepare("UPDATE rental_requests SET status = 'approved' WHERE id = ?")->execute([$request_id]);
+        $conn->prepare("UPDATE rooms SET status = 'rented' WHERE id = ?")->execute([$room['id']]);
+        $conn->prepare("UPDATE payments SET status = 'released', released_at = NOW() WHERE id = ?")->execute([$payment['id']]);
 
-    if ($max_people > 0 && $current_tenants >= $max_people) {
-        mysqli_rollback($conn);
-        set_flash(
-            'error',
-            'Phòng ' . $room_code . ' đã đủ số người tối đa (' . $current_tenants . '/' . $max_people . ' người), không thể duyệt thêm.'
-        );
-        header('Location: list.php');
-        exit;
+        // Mỗi phòng chỉ có một nhóm được duyệt. Hoàn cả các khoản mới chuyển một phần.
+        $others = $conn->prepare("SELECT id FROM rental_requests WHERE room_id = ? AND status = 'pending' FOR UPDATE");
+        $others->execute([$room['id']]);
+        foreach ($others->get_result() as $other) {
+            payment_close_for_request($conn, $other['id']);
+        }
+        $conn->prepare("UPDATE rental_requests SET status = 'rejected' WHERE room_id = ? AND status = 'pending'")->execute([$room['id']]);
+        $message = 'Đã duyệt ' . $count . ' người thuê phòng ' . $room['room_code'] . '. Bạn nhận ' . format_price($payment['payout_amount']) . ' sau phí.';
     }
-
-    // (a) Đặt yêu cầu được chọn thành 'approved'
-    $stmtApprove = mysqli_prepare(
-        $conn,
-        "UPDATE rental_requests SET status = 'approved' WHERE id = ? AND status = 'pending'"
-    );
-    mysqli_stmt_bind_param($stmtApprove, 'i', $request_id);
-    mysqli_stmt_execute($stmtApprove);
-    mysqli_stmt_close($stmtApprove);
-
-    // (b) Chuyển trạng thái phòng sang 'rented'
-    $stmtRoom = mysqli_prepare(
-        $conn,
-        "UPDATE rooms SET status = 'rented' WHERE id = ? AND owner_id = ?"
-    );
-    mysqli_stmt_bind_param($stmtRoom, 'ii', $target_room_id, $landlord_id);
-    mysqli_stmt_execute($stmtRoom);
-    mysqli_stmt_close($stmtRoom);
-
-    // (c) Tự động từ chối tất cả các yêu cầu 'pending' khác của CÙNG phòng đó + hoàn tiền cho họ
-    $other_ids = [];
-    $stmtOthers = mysqli_prepare(
-        $conn,
-        "SELECT id FROM rental_requests WHERE room_id = ? AND id != ? AND status = 'pending'"
-    );
-    mysqli_stmt_bind_param($stmtOthers, 'ii', $target_room_id, $request_id);
-    mysqli_stmt_execute($stmtOthers);
-    $resOthers = mysqli_stmt_get_result($stmtOthers);
-    while ($o = mysqli_fetch_assoc($resOthers)) {
-        $other_ids[] = (int)$o['id'];
-    }
-    mysqli_stmt_close($stmtOthers);
-
-    $stmtRejectOthers = mysqli_prepare(
-        $conn,
-        "UPDATE rental_requests
-         SET status = 'rejected'
-         WHERE room_id = ? AND id != ? AND status = 'pending'"
-    );
-    mysqli_stmt_bind_param($stmtRejectOthers, 'ii', $target_room_id, $request_id);
-    mysqli_stmt_execute($stmtRejectOthers);
-    mysqli_stmt_close($stmtRejectOthers);
-
-    foreach ($other_ids as $oid) {
-        payment_close_for_request($conn, $oid);
-    }
-
-    // (c2) Giải ngân khoản tiền web đang giữ cho chủ trọ (đã trừ phí nền tảng)
-    $pay_id = (int)$payRow['id'];
-    $stmtRelease = mysqli_prepare(
-        $conn,
-        "UPDATE payments SET status = 'released', released_at = NOW() WHERE id = ? AND status = 'held'"
-    );
-    mysqli_stmt_bind_param($stmtRelease, 'i', $pay_id);
-    mysqli_stmt_execute($stmtRelease);
-    mysqli_stmt_close($stmtRelease);
-
-    // (d) Tự động ghi sinh viên vào danh sách người thuê (tenants) của phòng nếu chưa có
-    $student_email = $request_row['student_email'] ?? '';
-    $stmtExistTenant = mysqli_prepare(
-        $conn,
-        'SELECT id FROM tenants WHERE landlord_id = ? AND room_id = ? AND email = ? LIMIT 1'
-    );
-    mysqli_stmt_bind_param($stmtExistTenant, 'iis', $landlord_id, $target_room_id, $student_email);
-    mysqli_stmt_execute($stmtExistTenant);
-    $resExistTenant = mysqli_stmt_get_result($stmtExistTenant);
-    $already_tenant = mysqli_fetch_assoc($resExistTenant);
-    mysqli_stmt_close($stmtExistTenant);
-
-    if (!$already_tenant) {
-        $student_name  = $request_row['student_name'];
-        $student_phone = !empty($request_row['student_phone']) ? $request_row['student_phone'] : null;
-        $stmtAddTenant = mysqli_prepare(
-            $conn,
-            'INSERT INTO tenants (landlord_id, room_id, full_name, phone, email) VALUES (?, ?, ?, ?, ?)'
-        );
-        mysqli_stmt_bind_param(
-            $stmtAddTenant,
-            'iisss',
-            $landlord_id,
-            $target_room_id,
-            $student_name,
-            $student_phone,
-            $student_email
-        );
-        mysqli_stmt_execute($stmtAddTenant);
-        mysqli_stmt_close($stmtAddTenant);
-    }
-
-    mysqli_commit($conn);
-    set_flash('success', 'Đã chấp nhận cho thuê phòng ' . $room_code . '! PhòngTrọ đã giải ngân ' . format_price($payRow['payout_amount']) . ' cho bạn (đã trừ phí nền tảng ' . payment_fee_percent() . ').');
+    $conn->commit();
+    set_flash('success', $message);
 } catch (Throwable $e) {
-    mysqli_rollback($conn);
-    set_flash('error', 'Có lỗi xảy ra khi duyệt yêu cầu, vui lòng thử lại.');
+    $conn->rollback();
+    set_flash('error', $e instanceof DomainException ? $e->getMessage() : 'Không thể xử lý yêu cầu. Vui lòng thử lại.');
 }
-
 header('Location: list.php');
 exit;

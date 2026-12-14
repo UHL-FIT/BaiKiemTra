@@ -79,7 +79,7 @@ function payment_create(mysqli $conn, int $request_id, int $student_id, int $lan
  * Trả về trạng thái mới hoặc '' nếu không có gì thay đổi.
  */
 function payment_close_for_request(mysqli $conn, int $request_id): string {
-    $stmt = mysqli_prepare($conn, 'SELECT id, status FROM payments WHERE request_id = ? LIMIT 1');
+    $stmt = mysqli_prepare($conn, 'SELECT id, status FROM payments WHERE request_id = ? LIMIT 1 FOR UPDATE');
     mysqli_stmt_bind_param($stmt, 'i', $request_id);
     mysqli_stmt_execute($stmt);
     $p = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -88,7 +88,9 @@ function payment_close_for_request(mysqli $conn, int $request_id): string {
         return '';
     }
 
-    if (in_array($p['status'], ['held', 'pending_confirm'], true)) {
+    $received = reported_amount(payment_shares($conn, $p['id'], true));
+    if (in_array($p['status'], ['held', 'pending_confirm'], true) ||
+        ($p['status'] === 'awaiting_payment' && $received > 0)) {
         $stmtU = mysqli_prepare($conn, "UPDATE payments SET status = 'refunded', refunded_at = NOW() WHERE id = ?");
         $new = 'refunded';
     } elseif ($p['status'] === 'awaiting_payment') {
@@ -110,4 +112,60 @@ function payment_qr_url(array $payment): string {
         . '-compact2.png?amount=' . (int)$payment['amount']
         . '&addInfo=' . rawurlencode($payment['code'])
         . '&accountName=' . rawurlencode(PLATFORM_ACCOUNT_NAME);
+}
+
+// Chia theo đồng. Mỗi phần trong số dư nhận thêm đúng 1đ, tổng luôn bằng phiếu.
+function split_amount(int $amount, int $count, int $memberNo): int {
+    if ($count < 1 || $memberNo < 1 || $memberNo > $count) {
+        throw new InvalidArgumentException('Số thứ tự người ở không hợp lệ.');
+    }
+    return intdiv($amount, $count) + (int)($memberNo <= $amount % $count);
+}
+
+function split_range(int $amount, int $count): string {
+    $lowest = split_amount($amount, $count, $count);
+    $highest = split_amount($amount, $count, 1);
+    return format_price($lowest) . ($highest === $lowest ? '' : ' – ' . format_price($highest));
+}
+
+function share_code(string $code, int $memberNo): string {
+    return $code . 'N' . str_pad((string)$memberNo, 2, '0', STR_PAD_LEFT);
+}
+
+function payment_shares(mysqli $conn, int $paymentId, bool $lock = false): array {
+    $stmt = $conn->prepare('SELECT * FROM payment_shares WHERE payment_id = ? ORDER BY member_no' . ($lock ? ' FOR UPDATE' : ''));
+    $stmt->execute([$paymentId]);
+    $shares = [];
+    foreach ($stmt->get_result() as $row) {
+        $shares[$row['member_no']] = $row;
+    }
+    return $shares;
+}
+
+function reported_amount(array $shares): int {
+    $sum = 0;
+    foreach ($shares as $share) {
+        if ($share['reported_at'] !== null) {
+            $sum += $share['amount'];
+        }
+    }
+    return $sum;
+}
+
+function save_payment_shares(mysqli $conn, int $paymentId, int $amount, int $count, string $studentName, array $names): void {
+    if ($count > $amount) {
+        throw new DomainException('Tổng tiền không đủ để chia cho từng người.');
+    }
+    if ($count === 1) {
+        return;
+    }
+    $stmt = $conn->prepare('INSERT INTO payment_shares (payment_id, member_no, full_name, amount) VALUES (?, ?, ?, ?)');
+    for ($i = 1; $i <= $count; $i++) {
+        $name = $i === 1 ? $studentName : ($names[$i] ?? '');
+        if (!is_string($name) || mb_strlen($name) > 100) {
+            throw new DomainException('Tên người ở cùng dài tối đa 100 ký tự.');
+        }
+        $name = trim($name);
+        $stmt->execute([$paymentId, $i, $name === '' ? "Người ở cùng $i" : $name, split_amount($amount, $count, $i)]);
+    }
 }

@@ -6,6 +6,9 @@ if (is_logged_in()) {
     exit;
 }
 
+$returnRoom = max(0, (int)($_GET['room_id'] ?? $_POST['room_id'] ?? 0));
+$returnCount = max(1, (int)($_GET['occupant_count'] ?? $_POST['occupant_count'] ?? 1));
+$returnQuery = $returnRoom ? '&room_id='.$returnRoom.'&occupant_count='.$returnCount : '';
 $error = '';
 $email = '';
 
@@ -28,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . BASE_URL . 'landlord/index.php');
         } elseif ($user['role'] === 'admin') {
             header('Location: ' . BASE_URL . 'admin/index.php');
+        } elseif ($returnRoom) {
+            header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $returnRoom . '&people=' . $returnCount);
         } else {
             header('Location: ' . BASE_URL . 'index.php');
         }
@@ -61,6 +66,8 @@ $page_css   = ['auth.css'];
     <?php endif; ?>
 
     <form method="post" action="login.php">
+      <input type="hidden" name="room_id" value="<?= $returnRoom ?>">
+      <input type="hidden" name="occupant_count" value="<?= $returnCount ?>">
       <div class="form-group">
         <label for="login_email">Email</label>
         <input id="login_email" type="email" name="email" required placeholder="example@email.com" value="<?= e($email) ?>">
@@ -77,7 +84,7 @@ $page_css   = ['auth.css'];
       <button class="btn btn-block" type="submit">Đăng nhập</button>
     </form>
 
-    <p class="form-footer">Chưa có tài khoản? <a href="register.php">Đăng ký ngay</a></p>
+    <p class="form-footer">Chưa có tài khoản? <a href="register.php?<?= e(ltrim($returnQuery, '&')) ?>">Đăng ký ngay</a></p>
 
     <div class="demo-hint">
       <strong>Tài khoản mẫu:</strong><br>

@@ -17,12 +17,16 @@ $stats = chat_fetch_one(
         COALESCE(SUM(CASE WHEN status = 'pending_confirm' THEN 1 END), 0)      AS pending_count,
         COALESCE(SUM(CASE WHEN status = 'released' THEN fee_amount END), 0)    AS fee_total,
         COALESCE(SUM(CASE WHEN status = 'released' THEN payout_amount END), 0) AS payout_total,
-        COALESCE(SUM(CASE WHEN status = 'refunded' THEN amount END), 0)        AS refund_total
+        COALESCE(SUM(CASE WHEN status = 'refunded' THEN COALESCE((SELECT SUM(ps.amount) FROM payment_shares ps WHERE ps.payment_id = payments.id AND ps.reported_at IS NOT NULL), amount) END), 0)        AS refund_total
      FROM payments"
 ) ?? [];
 $unread_support = chat_unread_total($conn, current_user());
+$alerts = $conn->query("SELECT q.conversation_id,q.topic,u.full_name,m.body,m.created_at
+    FROM support_queue q JOIN conversations c ON c.id=q.conversation_id AND c.type='support'
+    JOIN users u ON u.id=c.user_one_id JOIN messages m ON m.id=q.message_id
+    ORDER BY (q.topic='staff'), q.message_id DESC")->fetch_all(MYSQLI_ASSOC);
 
-$sql = "SELECT p.*, rr.status AS request_status,
+$sql = "SELECT p.*, rr.occupant_count, rr.status AS request_status,
                r.room_code, s.full_name AS student_name, s.email AS student_email,
                o.full_name AS owner_name
         FROM payments p
@@ -37,6 +41,9 @@ if ($status_filter !== '') {
     $sql .= ' AND p.status = ?';
     $types .= 's';
     $params[] = $status_filter;
+}
+if (preg_match('/^(PT[A-F0-9]{8})N[0-9]{2}$/i', $keyword, $parts)) {
+    $keyword = $parts[1];
 }
 if ($keyword !== '') {
     $sql .= ' AND (p.code LIKE ? OR r.room_code LIKE ? OR s.full_name LIKE ? OR o.full_name LIKE ?)';
@@ -78,6 +85,40 @@ include __DIR__ . '/../components/header.php';
   <div class="alert alert-<?= $flash['type'] === 'error' ? 'error' : 'success' ?>"><?= e($flash['message']) ?></div>
 <?php endif; ?>
 
+<div id="supportAlerts" aria-live="polite">
+<?php if ($alerts): ?>
+  <section class="support-alerts">
+    <h3>Hỗ trợ chờ phản hồi (<?= count($alerts) ?>)</h3>
+    <?php foreach ($alerts as $alert): ?>
+      <div class="support-ticket">
+        <div>
+          <strong><?= e(SUPPORT_LABELS[$alert['topic']]) ?> · <?= e($alert['full_name']) ?></strong>
+          <small><?= date('H:i d/m', strtotime($alert['created_at'])) ?></small>
+          <p><?= e(mb_strimwidth($alert['body'],0,150,'…')) ?></p>
+        </div>
+        <?php if (preg_match('/\bPT[A-F0-9]{8}(?:N\d{2})?\b/i',$alert['body'],$code)): ?>
+          <a href="?keyword=<?= e($code[0]) ?>">Tra phiếu <?= e($code[0]) ?></a>
+        <?php endif; ?>
+        <a class="btn btn-sm" href="<?= BASE_URL ?>pages/messages.php?c=<?= (int)$alert['conversation_id'] ?>">Trả lời</a>
+      </div>
+    <?php endforeach; ?>
+  </section>
+<?php endif; ?>
+</div>
+<script>
+  // Chỉ cập nhật danh sách chờ, giữ nguyên các biểu mẫu đang nhập.
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const page = await fetch(location.href, {cache:'no-store'});
+      if (!page.ok || page.redirected) return;
+      const html = new DOMParser().parseFromString(await page.text(),'text/html');
+      const current = document.getElementById('supportAlerts');
+      const next = html.getElementById('supportAlerts');
+      if (next && next.innerHTML !== current.innerHTML) current.replaceChildren(...next.childNodes);
+    } catch { /* Thử lại ở lần cập nhật sau. */ }
+  }, 12000);
+</script>
 <section class="kpi-grid">
   <div class="kpi-card">
     <div>
@@ -148,10 +189,21 @@ include __DIR__ . '/../components/header.php';
       </thead>
       <tbody>
         <?php foreach ($payments as $p): ?>
-          <?php [$lbl, $badge] = payment_status_info($p['status']); ?>
+          <?php
+            [$lbl, $badge] = payment_status_info($p['status']);
+            $shares = $p['occupant_count'] > 1 ? payment_shares($conn, $p['id']) : [];
+          ?>
           <tr>
             <td>
-              <strong><?= e($p['code']) ?></strong>
+              <a href="<?= BASE_URL ?>pages/checkout.php?id=<?= (int)$p['id'] ?>"><strong><?= e($p['code']) ?></strong></a>
+              <?php if ($shares): ?>
+                <details>
+                  <summary><?= (int)$p['occupant_count'] ?> người</summary>
+                  <?php foreach ($shares as $no => $part): ?>
+                    <div class="cell-sub"><?= e(share_code($p['code'], $no)) ?> · <?= e($part['full_name']) ?> · <?= e(format_price($part['amount'])) ?> · <?= $part['reported_at'] ? 'Đã báo' : 'Chưa báo' ?></div>
+                  <?php endforeach; ?>
+                </details>
+              <?php endif; ?>
               <div class="cell-sub"><?= e(date('d/m/Y H:i', strtotime($p['created_at']))) ?></div>
             </td>
             <td><a href="<?= BASE_URL ?>pages/room_detail.php?id=<?= (int)$p['room_id'] ?>">Phòng <?= e($p['room_code']) ?></a></td>
@@ -162,7 +214,13 @@ include __DIR__ . '/../components/header.php';
             <td><?= e($p['owner_name']) ?></td>
             <td style="white-space:nowrap;">
               <strong><?= e(format_price($p['amount'])) ?></strong>
-              <div class="cell-sub">Phí <?= e(format_price($p['fee_amount'])) ?> · Chủ nhận <?= e(format_price($p['payout_amount'])) ?></div>
+              <div class="cell-sub"><?php if ($p['status'] === 'refunded'): ?>
+                Đã hoàn <?= e(format_price($shares ? reported_amount($shares) : $p['amount'])) ?>
+              <?php elseif ($shares && $p['status'] === 'awaiting_payment'): ?>
+                Đã báo <?= e(format_price(reported_amount($shares))) ?>
+              <?php else: ?>
+                Phí <?= e(format_price($p['fee_amount'])) ?> · Chủ nhận <?= e(format_price($p['payout_amount'])) ?>
+              <?php endif; ?></div>
             </td>
             <td>
               <span class="badge <?= $badge ?>"><?= e($lbl) ?></span>
@@ -171,7 +229,7 @@ include __DIR__ . '/../components/header.php';
               <?php endif; ?>
             </td>
             <td>
-              <?php if (in_array($p['status'], ['awaiting_payment', 'pending_confirm'], true) && $p['request_status'] === 'pending'): ?>
+              <?php if (($p['status'] === 'pending_confirm' || (!$shares && $p['status'] === 'awaiting_payment')) && $p['request_status'] === 'pending'): ?>
                 <div class="action-group">
                   <form method="post" action="payment_action.php">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
@@ -184,6 +242,14 @@ include __DIR__ . '/../components/header.php';
                       <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
                       <input type="hidden" name="payment_id" value="<?= (int)$p['id'] ?>">
                       <input type="hidden" name="action" value="not_received">
+                      <?php if ($shares): ?>
+                        <select name="member_no" required aria-label="Phần chưa nhận">
+                          <option value="">Chọn mã</option>
+                          <?php foreach ($shares as $no => $part): ?>
+                            <option value="<?= $no ?>"><?= e(share_code($p['code'], $no)) ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                      <?php endif; ?>
                       <button class="btn btn-soft-danger btn-sm" type="submit" onclick="return confirm('Không tìm thấy giao dịch? Phiếu sẽ quay về trạng thái Chờ thanh toán.');">Chưa nhận được</button>
                     </form>
                   <?php endif; ?>

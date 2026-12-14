@@ -77,26 +77,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($errors)) {
-            $upd = mysqli_prepare(
-                $conn,
-                'UPDATE tenants
-                 SET room_id = ?, full_name = ?, phone = ?, email = ?, id_card = ?
-                 WHERE id = ? AND landlord_id = ?'
-            );
-            mysqli_stmt_bind_param(
-                $upd,
-                'issssii',
-                $roomIdDb,
-                $full_name,
-                $phone,
-                $email,
-                $id_card,
-                $tenant_id,
-                $landlord_id
-            );
-            mysqli_stmt_execute($upd);
-            mysqli_stmt_close($upd);
+            $conn->begin_transaction();
+            try {
+                if ($roomIdDb !== null && $roomIdDb !== (int)$tenant['room_id']) {
+                    check_tenant_room($conn, $roomIdDb, (int)$landlord_id);
+                }
+                $upd = mysqli_prepare(
+                    $conn,
+                    'UPDATE tenants
+                     SET room_id = ?, full_name = ?, phone = ?, email = ?, id_card = ?
+                     WHERE id = ? AND landlord_id = ?'
+                );
+                mysqli_stmt_bind_param(
+                    $upd,
+                    'issssii',
+                    $roomIdDb,
+                    $full_name,
+                    $phone,
+                    $email,
+                    $id_card,
+                    $tenant_id,
+                    $landlord_id
+                );
+                mysqli_stmt_execute($upd);
+                mysqli_stmt_close($upd);
 
+                $conn->commit();
+            } catch (Throwable $e) {
+                $conn->rollback();
+                $errors[] = $e instanceof DomainException ? $e->getMessage() : 'Không thể lưu thông tin người thuê.';
+            }
+        }
+        if (empty($errors)) {
             set_flash('success', 'Đã cập nhật thông tin người thuê ' . $full_name . '.');
             header('Location: list.php');
             exit;

@@ -28,7 +28,7 @@ mysqli_stmt_close($stmt);
 
 // Đếm số người thuê
 $tenantCount = 0;
-$stmtT = mysqli_prepare($conn, 'SELECT COUNT(*) AS total FROM tenants WHERE landlord_id = ?');
+$stmtT = mysqli_prepare($conn, 'SELECT COUNT(*) AS total FROM tenants WHERE landlord_id = ? AND room_id IS NOT NULL');
 mysqli_stmt_bind_param($stmtT, 'i', $landlord_id);
 mysqli_stmt_execute($stmtT);
 $resT = mysqli_stmt_get_result($stmtT);
@@ -41,7 +41,9 @@ mysqli_stmt_close($stmtT);
 $recentRooms = [];
 $stmtR = mysqli_prepare(
     $conn,
-    'SELECT id, room_code, address, price, status, created_at FROM rooms WHERE owner_id = ? ORDER BY id DESC LIMIT 5'
+    'SELECT id, room_code, address, price, status, image, max_people,
+      (SELECT COUNT(*) FROM tenants WHERE room_id = rooms.id) AS tenant_count
+      FROM rooms WHERE owner_id = ? ORDER BY id DESC LIMIT 5'
 );
 mysqli_stmt_bind_param($stmtR, 'i', $landlord_id);
 mysqli_stmt_execute($stmtR);
@@ -161,10 +163,14 @@ include __DIR__ . '/../components/header.php';
         <?php else: ?>
           <div class="mini-list">
             <?php foreach ($recentRooms as $r): ?>
-              <div class="mini-item">
+              <div class="mini-item recent-room">
+                <?php if ($r['image']): ?>
+                  <a href="<?= BASE_URL ?>pages/room_detail.php?id=<?= (int)$r['id'] ?>"><img class="room-thumb" src="<?= e(room_image_url($r['image'])) ?>" alt="Phòng <?= e($r['room_code']) ?>"></a>
+                <?php endif; ?>
                 <div>
                   <strong>Phòng <?= e($r['room_code']) ?> · <?= e(format_price($r['price'])) ?></strong>
                   <span><?= e($r['address']) ?></span>
+                  <span><?= (int)$r['tenant_count'] ?> / <?= (int)($r['max_people'] ?? 1) ?> người ở</span>
                 </div>
                 <div class="action-group">
                   <span class="badge <?= $r['status'] === 'available' ? 'badge-available' : 'badge-rented' ?>">

@@ -107,7 +107,7 @@ include __DIR__ . '/../components/header.php';
     <div class="profile-avatar-lg"><?= e(first_initial($user['full_name'])) ?></div>
     <h2><?= e($user['full_name']) ?></h2>
     <span class="badge <?= $user['role'] === 'landlord' ? 'badge-orange' : 'badge-blue' ?>">
-      <?= $user['role'] === 'landlord' ? 'Chủ trọ' : 'Sinh viên' ?>
+      <?= match ($user['role']) { 'landlord' => 'Chủ trọ', 'admin' => 'Quản trị viên', default => 'Sinh viên' } ?>
     </span>
 
     <div class="profile-meta-list">

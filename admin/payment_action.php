@@ -23,63 +23,48 @@ if ($payment_id <= 0 || !in_array($action, ['confirm', 'not_received'], true)) {
     exit;
 }
 
-$stmt = mysqli_prepare(
-    $conn,
-    "SELECT p.id, p.code, p.amount, p.status, rr.status AS request_status
-     FROM payments p
-     JOIN rental_requests rr ON rr.id = p.request_id
-     WHERE p.id = ?"
-);
-mysqli_stmt_bind_param($stmt, 'i', $payment_id);
-mysqli_stmt_execute($stmt);
-$payment = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-mysqli_stmt_close($stmt);
-
-if (!$payment) {
-    set_flash('error', 'Không tìm thấy giao dịch.');
-    header('Location: index.php');
-    exit;
-}
-
-if ($payment['request_status'] !== 'pending') {
-    set_flash('error', 'Yêu cầu thuê gắn với giao dịch này không còn ở trạng thái chờ duyệt.');
-    header('Location: index.php');
-    exit;
-}
-
-if ($action === 'confirm') {
-    if (!in_array($payment['status'], ['awaiting_payment', 'pending_confirm'], true)) {
-        set_flash('error', 'Giao dịch này không thể xác nhận giữ tiền.');
-        header('Location: index.php');
-        exit;
+$conn->begin_transaction();
+try {
+    $stmt = $conn->prepare('SELECT p.*, rr.status AS request_status, rr.occupant_count
+        FROM payments p JOIN rental_requests rr ON rr.id = p.request_id
+        WHERE p.id = ? FOR UPDATE');
+    $stmt->execute([$payment_id]);
+    $payment = $stmt->get_result()->fetch_assoc();
+    if (!$payment || $payment['request_status'] !== 'pending') {
+        throw new DomainException('Yêu cầu không tồn tại hoặc đã được xử lý.');
     }
-    $stmtU = mysqli_prepare(
-        $conn,
-        "UPDATE payments
-         SET status = 'held', held_at = NOW(), confirmed_by = ?
-         WHERE id = ? AND status IN ('awaiting_payment', 'pending_confirm')"
-    );
-    mysqli_stmt_bind_param($stmtU, 'ii', $admin_id, $payment_id);
-    mysqli_stmt_execute($stmtU);
-    mysqli_stmt_close($stmtU);
-    set_flash('success', 'Đã xác nhận nhận ' . format_price($payment['amount']) . ' (' . $payment['code'] . '). Tiền đang được web giữ trung gian.');
-} else {
-    if ($payment['status'] !== 'pending_confirm') {
-        set_flash('error', 'Giao dịch không ở trạng thái chờ đối soát.');
-        header('Location: index.php');
-        exit;
+    $group = $payment['occupant_count'] > 1;
+    if ($action === 'confirm') {
+        if (!in_array($payment['status'], ['awaiting_payment', 'pending_confirm'], true) ||
+            ($group && ($payment['status'] !== 'pending_confirm' ||
+             reported_amount(payment_shares($conn, $payment_id)) !== (int)$payment['amount']))) {
+            throw new DomainException('Chưa thể xác nhận. Cần nhận đủ tiền của cả phòng.');
+        }
+        check_booking_capacity(lock_room($conn, $payment['room_id']), $payment['occupant_count']);
+        $stmt = $conn->prepare("UPDATE payments SET status = 'held', held_at = NOW(), confirmed_by = ? WHERE id = ?");
+        $stmt->execute([$admin_id, $payment_id]);
+        $message = 'Đã xác nhận nhận đủ ' . format_price($payment['amount']) . ' (' . $payment['code'] . ').';
+    } else {
+        if ($payment['status'] !== 'pending_confirm') {
+            throw new DomainException('Phiếu không ở trạng thái chờ đối soát.');
+        }
+        if ($group) {
+            $number = filter_var($_POST['member_no'] ?? null, FILTER_VALIDATE_INT);
+            $stmt = $conn->prepare('UPDATE payment_shares SET reported_at = NULL WHERE payment_id = ? AND member_no = ? AND reported_at IS NOT NULL');
+            $stmt->execute([$payment_id, $number]);
+            if ($stmt->affected_rows !== 1) {
+                throw new DomainException('Hãy chọn phần thanh toán chưa nhận được.');
+            }
+        }
+        $stmt = $conn->prepare("UPDATE payments SET status = 'awaiting_payment', paid_at = NULL WHERE id = ?");
+        $stmt->execute([$payment_id]);
+        $message = 'Đã chuyển khoản chưa nhận được về trạng thái chờ thanh toán.';
     }
-    $stmtU = mysqli_prepare(
-        $conn,
-        "UPDATE payments
-         SET status = 'awaiting_payment', paid_at = NULL
-         WHERE id = ? AND status = 'pending_confirm'"
-    );
-    mysqli_stmt_bind_param($stmtU, 'i', $payment_id);
-    mysqli_stmt_execute($stmtU);
-    mysqli_stmt_close($stmtU);
-    set_flash('success', 'Đã chuyển giao dịch ' . $payment['code'] . ' về trạng thái Chờ thanh toán.');
+    $conn->commit();
+    set_flash('success', $message);
+} catch (Throwable $e) {
+    $conn->rollback();
+    set_flash('error', $e instanceof DomainException ? $e->getMessage() : 'Không thể đối soát, hãy thử lại.');
 }
-
 header('Location: index.php');
 exit;

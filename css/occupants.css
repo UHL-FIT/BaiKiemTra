@@ -1,0 +1,26 @@
+.cost-line,.rent-estimate,.occupancy,.stepper,.rent-estimate span,.stepper button {display:flex;align-items:center}
+.occupancy,.cost-line,.rent-estimate {justify-content:space-between;gap:10px}
+.occupancy label {font-size:16px;font-weight:650}
+.occupancy small {display:block;font-size:12px;color:var(--muted);margin-top:3px}
+.stepper {gap:3px}
+.stepper button {border:1px solid #bcdad0;color:var(--primary);border-radius:50%;width:35px;height:35px;justify-content:center;background:white}
+.stepper button:hover {background:var(--primary-soft)}
+.stepper button:disabled {color:#9aa8a5;background:#f6f8f7;border-color:var(--border);cursor:default}
+.stepper input {appearance:textfield;border:0;background:none;text-align:center;width:34px;font-weight:700;padding:0}
+.stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button {appearance:none;margin:0}
+.rent-estimate {margin:18px 0;padding:14px;border-radius:12px;background:var(--primary-soft);color:var(--primary-dark);font-size:13px;flex-wrap:wrap}
+.rent-estimate span {gap:7px;font-weight:500}
+.rent-estimate strong {font-size:16px;letter-spacing:-.015em}
+.cost-line {flex-wrap:wrap;color:var(--text-secondary);font-size:14px;margin-top:11px}
+.cost-line b {font-weight:600;color:var(--text)}
+.cost-line.total {font-weight:600;padding-top:13px;margin-top:14px;border-top:1px dashed var(--border-strong)}
+.cost-line.per-person,.cost-line.per-person b {font-weight:700;color:var(--primary);font-size:15px}
+
+#names {display:grid;gap:8px}
+@media(max-width:600px) {
+  .cost-line,.cost-line.per-person,.cost-line.per-person b {font-size:13px}
+  .rent-estimate strong {font-size:14px}
+  .rent-estimate {padding:12px}
+  .stepper button {width:32px;height:32px}
+  .stepper input {width:25px}
+}
