@@ -2,13 +2,13 @@
    BIẾN MÀU & THIẾT LẬP CHUNG
 ========================= */
 :root {
-  --primary: #4f46e5;
-  --primary-dark: #4338ca;
-  --primary-soft: #eef2ff;
-  --gradient-primary: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
-  --accent: #06b6d4;
-  --orange: #f97316;
-  --orange-dark: #ea580c;
+  --primary: #087864;
+  --primary-dark: #055e50;
+  --primary-soft: #e6f6f0;
+  --gradient-primary: var(--primary);
+  --accent: #e19548;
+  --orange: #cb591c;
+  --orange-dark: #af4214;
   --orange-soft: #fff7ed;
   --danger: #e11d48;
   --danger-soft: #fff1f2;
@@ -16,19 +16,19 @@
   --success-soft: #ecfdf5;
   --warning: #f59e0b;
   --warning-soft: #fffbeb;
-  --background: #f8fafc;
+  --background: #f6f9f8;
   --surface: #ffffff;
-  --text: #0f172a;
-  --text-secondary: #334155;
-  --muted: #64748b;
-  --border: rgba(15, 23, 42, 0.08);
+  --text: #182d2a;
+  --text-secondary: #3d504e;
+  --muted: #61716f;
+  --border: rgba(18, 49, 44, 0.12);
   --border-strong: rgba(15, 23, 42, 0.14);
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 22px;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
   --shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.1), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
-  --shadow-hover: 0 20px 40px -12px rgba(79, 70, 229, 0.2), 0 8px 16px -6px rgba(15, 23, 42, 0.06);
+  --shadow-hover: 0 20px 40px -12px rgba(8, 120, 100, 0.2), 0 8px 16px -6px rgba(15, 23, 42, 0.06);
 }
 
 /* =========================
@@ -48,9 +48,6 @@ body {
   min-height: 100vh;
   margin: 0;
   background: var(--background);
-  background-image:
-    radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.04) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.04) 0px, transparent 50%);
   color: var(--text);
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   line-height: 1.6;
@@ -94,9 +91,9 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1180px;
+  max-width: 1248px;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 15px 24px;
 }
 
 .header-left {
@@ -105,46 +102,22 @@ img {
   gap: 10px;
 }
 
-.site-header .logo,
-.footer-logo {
+.logo {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  color: var(--text);
-  font-size: 20px;
+  gap: 8px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: 24px;
+  letter-spacing: -.055em;
+  color: var(--text);
   text-decoration: none;
 }
-
-.logo-dot {
-  color: var(--orange);
-}
-
-.logo-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, var(--primary) 0%, #4f46e5 100%);
-  color: #ffffff;
-  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
-}
-
-.logo-icon-sm {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-}
-
-.main-nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
+.logo b, .logo svg {color:var(--primary);font-weight:inherit}
+.main-nav {display:flex;align-items:center;gap:8px;flex:1;margin-left:clamp(10px,3.6vw,58px)}
+.main-nav .login-link,.main-nav .nav-user {margin-left:auto}
+.main-nav .nav-user span:last-child {max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main-nav .register-link {border-radius:12px;padding:10px 22px}
+#savedCount {font-size:12px;background:var(--primary-soft);color:var(--primary-dark);padding:1px 7px;border-radius:20px}
 .main-nav .nav-link {
   display: inline-flex;
   align-items: center;
@@ -191,7 +164,7 @@ img {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), #4f46e5);
+  background: var(--primary);
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
@@ -226,9 +199,9 @@ img {
 .container {
   flex: 1;
   width: 100%;
-  max-width: 1180px;
-  margin: 28px auto 56px;
-  padding: 0 20px;
+  max-width: 1248px;
+  margin: 26px auto 56px;
+  padding: 0 24px;
 }
 
 .site-footer {
@@ -244,7 +217,7 @@ img {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 28px 40px;
-  max-width: 1180px;
+  max-width: 1248px;
   margin: 0 auto;
   padding: 36px 20px 28px;
 }
@@ -304,7 +277,7 @@ img {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  max-width: 1180px;
+  max-width: 1248px;
   margin: 0 auto;
   padding: 16px 20px;
   font-size: 13px;
@@ -334,7 +307,7 @@ img {
   text-align: center;
   text-decoration: none;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.22);
+  box-shadow: 0 2px 6px rgba(8, 120, 100, 0.22);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -342,7 +315,7 @@ img {
   background: var(--primary-dark);
   color: #ffffff;
   transform: translateY(-1.5px);
-  box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.38);
+  box-shadow: 0 8px 20px -4px rgba(8, 120, 100, 0.38);
 }
 
 .btn:active {
@@ -505,7 +478,7 @@ img {
 .form-group select:focus,
 .form-group textarea:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12);
+  box-shadow: 0 0 0 4px rgba(8, 120, 100, 0.12);
 }
 
 .form-hint {
@@ -545,7 +518,7 @@ img {
 .alert-info {
   border-color: var(--primary);
   background: var(--primary-soft);
-  color: #1e40af;
+  color: var(--primary-dark);
 }
 
 .empty-state {
@@ -641,40 +614,50 @@ img {
 }
 
 .support-fab {
-  position: fixed;
-  right: 22px;
-  bottom: 22px;
-  z-index: 90;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
-  color: #fff !important;
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 14px;
-  box-shadow: 0 12px 28px -6px rgba(234, 88, 12, 0.45);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  position:fixed; bottom:22px; right:22px; z-index:50;
+  display:grid; place-items:center; width:54px; height:54px;
+  background:var(--primary); color:white; border:3px solid white;
+  border-radius:50%; box-shadow:0 6px 18px #0c473235;
+  transition:transform .2s;
 }
-
-.support-fab:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 32px -6px rgba(234, 88, 12, 0.55);
+.support-fab:hover {transform:translateY(-3px);background:var(--primary-dark)}
+.btn:disabled {pointer-events:none;opacity:.5}
+button,input,textarea,select {font:inherit;color:inherit}
+button,summary,select {cursor:pointer}
+svg {flex:none}
+[hidden] {display:none!important}
+:focus-visible {outline:3px solid #178977;outline-offset:3px}
+.form-row > *, .form-group, .table-wrap {min-width:0}
+@media(min-width:1051px) {
+  .main-nav .nav-link.active:not(.nav-user) {background:none;position:relative;color:var(--primary)}
+  .main-nav .nav-link.active:not(.nav-user)::after {content:"";position:absolute;left:13px;right:13px;bottom:-16px;height:3px;background:var(--primary);border-radius:3px}
+}
+@media(max-width:1050px) {
+  .main-nav {margin:0}
+  .main-nav .login-link,.main-nav .nav-user {margin:0}
+}
+@media(max-width:640px) {
+  .container {padding-inline:16px;margin-top:16px}
+  .header-inner {padding:12px 16px}
+  .logo {font-size:21px}
+  .logo svg {width:34px;height:34px}
+  .support-fab {right:10px;bottom:14px;width:46px;height:46px}
+  .footer-bottom-inner {padding-bottom:64px}
+  .btn {white-space:normal}
+}
+@media (prefers-reduced-motion:reduce) {
+  html {scroll-behavior:auto}
+  *,*::before,*::after {transition:none!important;animation:none!important}
 }
 
 /* =========================
    GIAO DIỆN TRÊN ĐIỆN THOẠI
 ========================= */
-@media (max-width: 768px) {
+@media (max-width: 1050px) {
   .mobile-nav-btn {
     display: inline-flex;
   }
 
-  .has-sidebar .mobile-sidebar-btn {
-    display: inline-flex;
-  }
 
   .main-nav {
     display: none;
@@ -701,6 +684,10 @@ img {
     width: 100%;
   }
 
+}
+
+@media (max-width: 768px) {
+  .has-sidebar .mobile-sidebar-btn {display:inline-flex}
   .form-row {
     grid-template-columns: 1fr;
     gap: 0;
@@ -710,4 +697,8 @@ img {
     flex-direction: column;
     text-align: center;
   }
+}
+
+@media(max-width:1360px) {
+  body:not(.discover) .support-fab {position:static;align-self:flex-end;margin:0 20px 18px}
 }

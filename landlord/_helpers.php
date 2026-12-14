@@ -35,7 +35,8 @@ function handle_room_image_upload(array $file, string $currentImage = ''): array
         $mime = $info['mime'] ?? '';
     }
 
-    if (!isset($allowed[$mime])) {
+    $info = @getimagesize($file['tmp_name']);
+    if (!isset($allowed[$mime]) || !$info || $info['mime'] !== $mime) {
         return [$currentImage, 'Chỉ hỗ trợ ảnh định dạng JPG, PNG, WEBP hoặc GIF.'];
     }
 
@@ -51,7 +52,6 @@ function handle_room_image_upload(array $file, string $currentImage = ''): array
         return [$currentImage, 'Không thể lưu file ảnh lên máy chủ.'];
     }
 
-    delete_local_room_image($currentImage);
     return ['uploads/rooms/' . $filename, ''];
 }
 
@@ -64,11 +64,21 @@ function delete_local_room_image(?string $imagePath): void {
         return;
     }
     $normalized = ltrim(str_replace('\\', '/', $imagePath), '/');
-    if (strpos($normalized, 'uploads/rooms/') !== 0) {
+    if (!preg_match('~^uploads/rooms/room_[0-9]{8}_[0-9]{6}_[a-f0-9]{8}\.(jpg|png|webp|gif)$~D', $normalized)) {
         return;
     }
     $fullPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $normalized);
     if (is_file($fullPath)) {
         @unlink($fullPath);
     }
+}
+
+function uploaded_room_photos(array $files): array {
+    $photos = [];
+    foreach ($files['error'] ?? [] as $i => $error) {
+        if ($error !== UPLOAD_ERR_NO_FILE) {
+            $photos[] = ['error' => $error, 'size' => $files['size'][$i], 'tmp_name' => $files['tmp_name'][$i]];
+        }
+    }
+    return $photos;
 }

@@ -169,6 +169,7 @@ include __DIR__ . '/../../components/header.php';
                     <div>
                       <div class="cell-title">Phòng <?= e($room['room_code']) ?></div>
                       <div class="cell-sub"><?= e($room['address']) ?></div>
+                      <div class="cell-sub"><?= e(mb_strimwidth(room_description($room), 0, 68, '…')) ?></div>
                     </div>
                   </div>
                 </td>
@@ -177,7 +178,7 @@ include __DIR__ . '/../../components/header.php';
                   <div class="cell-title"><?= !empty($room['area']) ? e(format_area($room['area'])) . ' m²' : '—' ?></div>
                   <div class="cell-sub">Tối đa <?= !empty($room['max_people']) ? (int)$room['max_people'] . ' người' : '—' ?></div>
                 </td>
-                <td><?= (int)$room['tenant_count'] ?> người</td>
+                <td><?= (int)$room['tenant_count'] ?> / <?= (int)($room['max_people'] ?? 1) ?> người</td>
                 <td>
                   <span class="badge <?= $isAvail ? 'badge-available' : 'badge-rented' ?>">
                     <?= $isAvail ? 'Còn trống' : 'Đã thuê' ?>

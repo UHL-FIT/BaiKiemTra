@@ -66,31 +66,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($errors)) {
-            $stmt = mysqli_prepare(
-                $conn,
-                'INSERT INTO tenants (landlord_id, room_id, full_name, phone, email, id_card)
-                 VALUES (?, ?, ?, ?, ?, ?)'
-            );
-            mysqli_stmt_bind_param(
-                $stmt,
-                'iissss',
-                $landlord_id,
-                $roomIdDb,
-                $full_name,
-                $phone,
-                $email,
-                $id_card
-            );
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
+            $conn->begin_transaction();
+            try {
+                if ($roomIdDb !== null) {
+                    check_tenant_room($conn, $roomIdDb, (int)$landlord_id);
+                }
+                $stmt = mysqli_prepare(
+                    $conn,
+                    'INSERT INTO tenants (landlord_id, room_id, full_name, phone, email, id_card)
+                     VALUES (?, ?, ?, ?, ?, ?)'
+                );
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    'iissss',
+                    $landlord_id,
+                    $roomIdDb,
+                    $full_name,
+                    $phone,
+                    $email,
+                    $id_card
+                );
+                mysqli_stmt_execute($stmt);
+                mysqli_stmt_close($stmt);
 
-            if ($roomIdDb !== null && $mark_rented) {
-                $upd = mysqli_prepare($conn, "UPDATE rooms SET status = 'rented' WHERE id = ? AND owner_id = ?");
-                mysqli_stmt_bind_param($upd, 'ii', $roomIdDb, $landlord_id);
-                mysqli_stmt_execute($upd);
-                mysqli_stmt_close($upd);
+                if ($roomIdDb !== null && $mark_rented) {
+                    $upd = mysqli_prepare($conn, "UPDATE rooms SET status = 'rented' WHERE id = ? AND owner_id = ?");
+                    mysqli_stmt_bind_param($upd, 'ii', $roomIdDb, $landlord_id);
+                    mysqli_stmt_execute($upd);
+                    mysqli_stmt_close($upd);
+                }
+
+                $conn->commit();
+            } catch (Throwable $e) {
+                $conn->rollback();
+                $errors[] = $e instanceof DomainException ? $e->getMessage() : 'Không thể lưu thông tin người thuê.';
             }
-
+        }
+        if (empty($errors)) {
             set_flash('success', 'Đã thêm người thuê ' . $full_name . ' thành công!');
             header('Location: list.php');
             exit;

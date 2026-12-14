@@ -31,12 +31,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $photos = room_photos($conn, $room);
     $del = mysqli_prepare($conn, 'DELETE FROM rooms WHERE id = ? AND owner_id = ?');
     mysqli_stmt_bind_param($del, 'ii', $room_id, $landlord_id);
     mysqli_stmt_execute($del);
     mysqli_stmt_close($del);
 
-    delete_local_room_image($room['image'] ?? '');
+    foreach ($photos as $photo) {
+        delete_local_room_image($photo);
+    }
     set_flash('success', 'Đã xóa phòng ' . $room['room_code'] . '.');
     header('Location: list.php');
     exit;

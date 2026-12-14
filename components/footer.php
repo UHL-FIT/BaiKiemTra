@@ -4,13 +4,8 @@
 <footer class="site-footer">
   <div class="footer-inner">
     <div class="footer-brand">
-      <a class="logo footer-logo" href="<?= BASE_URL ?>pages/home.php">
-        <span class="logo-icon logo-icon-sm" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"/></svg>
-        </span>
-        <span>PhòngTrọ<span class="logo-dot">.</span></span>
-      </a>
-      <p class="footer-desc">Nền tảng kết nối sinh viên với chủ trọ uy tín. Thông tin minh bạch, tìm phòng nhanh chóng, hoàn toàn miễn phí.</p>
+      <?= brand() ?>
+      <p class="footer-desc">Tìm phòng theo ngân sách, trò chuyện trực tiếp với chủ trọ và chia tiền cùng bạn ở ghép.</p>
     </div>
 
     <div class="footer-links-group">
@@ -19,7 +14,7 @@
         <ul>
           <li><a href="<?= BASE_URL ?>pages/home.php">Trang chủ</a></li>
           <li><a href="<?= BASE_URL ?>pages/home.php?status=available#rooms">Phòng còn trống</a></li>
-          <li><a href="<?= BASE_URL ?>pages/home.php?max_price=2500000#rooms">Phòng dưới 2.5 triệu</a></li>
+          <li><a href="<?= BASE_URL ?>pages/home.php?max_price=2500000#rooms">Phòng đến 2,5 triệu</a></li>
         </ul>
       </div>
       <div>
@@ -58,20 +53,32 @@
       ? (current_user()['role'] === 'admin' ? BASE_URL . 'pages/messages.php' : BASE_URL . 'pages/messages.php?support=1')
       : BASE_URL . 'pages/login.php';
   ?>
-  <a class="support-fab" href="<?= e($fab_href) ?>" title="Chat hỗ trợ khách hàng (trả lời tự động & nhân viên)">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    <span>Hỗ trợ khách hàng</span>
-  </a>
+  <a class="support-fab" href="<?= e($fab_href) ?>" title="Nhắn tin hỗ trợ" aria-label="Nhắn tin hỗ trợ"><?= icon('message', 25) ?></a>
 <?php endif; ?>
 
+<script src="<?= BASE_URL ?>js/saved.js" defer></script>
 <script>
 (function () {
+  document.querySelectorAll('.table-wrap .table').forEach(table => {
+    const labels = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    table.querySelectorAll('tbody tr').forEach(row => {
+      [...row.cells].forEach((cell, i) => cell.dataset.label = labels[i] || '');
+    });
+    table.classList.add('stack-table');
+  });
+
   var navBtn = document.getElementById('navToggle');
   var mainNav = document.getElementById('mainNav');
   if (navBtn && mainNav) {
     navBtn.addEventListener('click', function () {
       var open = mainNav.classList.toggle('is-open');
       navBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    mainNav.addEventListener('click', function (event) {
+      if (event.target.closest('a')) {
+        mainNav.classList.remove('is-open');
+        navBtn.setAttribute('aria-expanded', 'false');
+      }
     });
   }
 
@@ -91,6 +98,15 @@
   if (backdrop) {
     backdrop.addEventListener('click', closeSidebar);
   }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      closeSidebar();
+      if (mainNav && navBtn) {
+        mainNav.classList.remove('is-open');
+        navBtn.setAttribute('aria-expanded', 'false');
+      }
+    }
+  });
 })();
 </script>
 </body>

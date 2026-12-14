@@ -3,9 +3,9 @@
  * Các hàm dùng chung cho chat: hội thoại khách <-> chủ trọ và khách <-> nhân viên hỗ trợ.
  */
 
-const CHAT_BOT_FALLBACK = 'Cảm ơn bạn đã nhắn tin! Nhân viên hỗ trợ sẽ phản hồi trong ít phút. Trong lúc chờ, bạn có thể hỏi nhanh về: "thanh toán", "giữ tiền", "hoàn tiền", "phí đăng phòng", "giải ngân" hoặc "gửi video".';
-
-const CHAT_BOT_WELCOME = "Xin chào! Mình là trợ lý tự động của PhòngTrọ 👋\nBạn cần hỗ trợ về vấn đề gì? Bạn có thể gõ các từ khóa như:\n• \"thanh toán\" – cách chuyển khoản đặt thuê\n• \"giữ tiền\" – cơ chế web giữ tiền trung gian\n• \"hoàn tiền\" – khi chủ trọ từ chối\n• \"phí\" – phí nền tảng cho chủ trọ\n• \"nhân viên\" – gặp nhân viên hỗ trợ";
+require_once __DIR__ . '/support.php';
+const CHAT_BOT_FALLBACK = 'Mình chưa hiểu câu hỏi này. Bạn có thể hỏi về tìm phòng, ở ghép, tiền cọc, thanh toán hoặc gõ “gặp nhân viên” để được hỗ trợ trực tiếp.';
+const CHAT_BOT_WELCOME = 'Chào bạn! Mình có thể hướng dẫn tìm phòng, ở ghép, đặt thuê và chia tiền. Nếu gặp sự cố, chọn “Báo lỗi thanh toán” hoặc “Yêu cầu hoàn tiền” để báo cho quản trị viên. Giao dịch chỉ là mô phỏng, bạn không chuyển tiền thật nhé.';
 
 function chat_allowed_mimes(): array {
     return [
@@ -199,88 +199,6 @@ function vn_unaccent(string $text): string {
     return $text;
 }
 
-/** Chọn câu trả lời tự động theo từ khóa. Trả về null nếu không khớp. */
-function chat_bot_answer(string $message): ?string {
-    $t = ' ' . trim(preg_replace('/[^a-z0-9%]+/', ' ', vn_unaccent($message))) . ' ';
-    $months = RENT_PAYMENT_MONTHS;
-    $fee = payment_fee_percent();
-
-    $rules = [
-        [['nhan vien', 'tu van vien', 'gap nguoi', 'nguoi that', 'hotline', 'admin'],
-            'Mình đã chuyển cuộc trò chuyện tới nhân viên hỗ trợ. Nhân viên sẽ trả lời bạn ngay tại khung chat này trong giờ làm việc (8:00 – 22:00). Bạn cứ mô tả chi tiết vấn đề nhé!'],
-        [['hoan tien', 'hoan lai', 'refund', 'tra lai tien', 'tu choi'],
-            'Nếu chủ trọ TỪ CHỐI yêu cầu (hoặc phòng đã được cho người khác thuê), hệ thống sẽ TỰ ĐỘNG hoàn 100% số tiền bạn đã thanh toán. Bạn có thể xem trạng thái "Đã hoàn tiền" trong mục "Yêu cầu của tôi".'],
-        [['giai ngan', 'nhan tien', 'rut tien', 'khi nao chu tro', 'bao gio nhan'],
-            'Tiền chỉ được giải ngân cho chủ trọ SAU KHI chủ trọ bấm "Chấp nhận cho thuê". Khi đó phòng chuyển sang "Đã thuê" và chủ trọ nhận số tiền sau khi trừ phí nền tảng ' . $fee . '.'],
-        [[' phi ', 'hoa hong', 'chiet khau', '5%', '5 %'],
-            'Đăng phòng hoàn toàn miễn phí. Khi phòng được thuê thành công qua web, hệ thống thu phí nền tảng ' . $fee . ' trên số tiền khách đã thanh toán và giải ngân phần còn lại cho chủ trọ.'],
-        [['giu tien', 'trung gian', 'an toan', 'lua dao', 'escrow', 'dam bao'],
-            'PhòngTrọ hoạt động như bên trung gian: tiền bạn thanh toán được WEB GIỮ, chưa chuyển cho chủ trọ. Chỉ khi chủ trọ xác nhận cho thuê, web mới giải ngân. Nếu bị từ chối, bạn được hoàn tiền tự động.'],
-        [['dat coc', 'tien coc', 'bao nhieu tien', 'tra truoc', 'so tien'],
-            'Khi đặt thuê, bạn thanh toán trước ' . $months . ' tháng tiền phòng (1 tháng tiền cọc + 1 tháng tiền nhà đầu tiên). Số tiền cụ thể hiển thị ở trang thanh toán của từng phòng.'],
-        [['thanh toan', 'chuyen khoan', 'ma qr', ' qr ', 'tra tien', 'ngan hang'],
-            'Cách thanh toán: (1) Vào trang phòng → "Đặt thuê & thanh toán". (2) Quét mã QR, chuyển khoản ĐÚNG số tiền và nội dung (mã PTxxxx). (3) Bấm "Tôi đã chuyển khoản". Nhân viên đối soát xong, tiền sẽ được web giữ an toàn.'],
-        [['dang phong', 'dang tin', 'dang bai', 'cho thue phong'],
-            'Chủ trọ đăng phòng tại "Quản lý trọ → Đăng phòng mới". Đăng tin miễn phí, phí ' . $fee . ' chỉ tính khi có khách thuê thành công qua web.'],
-        [['video', 'hinh anh', 'gui anh', 'gui file', 'dung luong', '200'],
-            'Trong khung chat, bấm biểu tượng 📎 để gửi ảnh (JPG, PNG, WEBP, GIF) hoặc video (MP4, WEBM, MOV). Mỗi file tối đa 200MB.'],
-        [[' huy '],
-            'Bạn có thể hủy yêu cầu thuê trong mục "Yêu cầu của tôi" khi chủ trọ chưa xác nhận. Nếu đã thanh toán, tiền sẽ được hoàn tự động.'],
-        [['xin chao', ' chao ', ' hello ', ' hi ', ' alo '],
-            'Chào bạn! Mình có thể giúp gì cho bạn? Gõ "thanh toán", "giữ tiền", "hoàn tiền", "phí" hoặc "nhân viên" để được hỗ trợ nhanh.'],
-        [['cam on', 'thank'],
-            'Rất vui được hỗ trợ bạn! Nếu cần thêm gì cứ nhắn cho PhòngTrọ nhé 😊'],
-    ];
-
-    foreach ($rules as [$keywords, $answer]) {
-        foreach ($keywords as $kw) {
-            if (strpos($t, $kw) !== false) {
-                return $answer;
-            }
-        }
-    }
-    return null;
-}
-
-/**
- * Trả lời tự động trong hội thoại hỗ trợ sau khi khách gửi tin.
- * - Nhân viên vừa trả lời trong 5 phút gần đây -> bot im lặng để nhân viên xử lý.
- * - Không khớp từ khóa -> gửi câu chờ nhân viên (tối đa 1 lần / 10 phút).
- */
-function chat_bot_handle(mysqli $conn, array $conv, ?string $customer_text): ?int {
-    if ($conv['type'] !== 'support') {
-        return null;
-    }
-    $cid = (int)$conv['id'];
-
-    $staffRecent = chat_fetch_one(
-        $conn,
-        "SELECT m.id FROM messages m JOIN users u ON u.id = m.sender_id
-         WHERE m.conversation_id = ? AND u.role = 'admin' AND m.created_at >= (NOW() - INTERVAL 5 MINUTE)
-         LIMIT 1",
-        'i', [$cid]
-    );
-    if ($staffRecent) {
-        return null;
-    }
-
-    $answer = $customer_text !== null && trim($customer_text) !== '' ? chat_bot_answer($customer_text) : null;
-    if ($answer === null) {
-        $fallback = CHAT_BOT_FALLBACK;
-        $recentFallback = chat_fetch_one(
-            $conn,
-            'SELECT id FROM messages WHERE conversation_id = ? AND sender_id IS NULL AND body = ?
-             AND created_at >= (NOW() - INTERVAL 10 MINUTE) LIMIT 1',
-            'is', [$cid, $fallback]
-        );
-        if ($recentFallback) {
-            return null;
-        }
-        $answer = $fallback;
-    }
-    return chat_insert_message($conn, $cid, null, $answer);
-}
-
 /**
  * Lưu file đính kèm chat (ảnh/video <= 200MB) vào uploads/chat/ (bị chặn truy cập trực tiếp).
  * Trả về [$attachmentArray|null, $errorMessage].
@@ -382,7 +300,7 @@ function chat_list_conversations(mysqli $conn, array $user): array {
     }
 
     if ($user['role'] === 'admin') {
-        $sql = "SELECT c.id, c.type, c.room_id, c.last_message_at, c.created_at,
+        $sql = "SELECT q.topic, c.id, c.type, c.room_id, c.last_message_at, c.created_at,
                        u1.id AS peer_id, u1.full_name AS peer_name, u1.role AS peer_role, u1.email AS peer_email,
                        r.room_code,
                        (SELECT body FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1) AS last_body,
@@ -391,11 +309,12 @@ function chat_list_conversations(mysqli $conn, array $user): array {
                         WHERE m.conversation_id = c.id AND m.sender_id = c.user_one_id
                           AND m.id > COALESCE(cr.last_read_message_id, 0)) AS unread
                 FROM conversations c
+                LEFT JOIN support_queue q ON q.conversation_id = c.id
                 JOIN users u1 ON u1.id = c.user_one_id
                 LEFT JOIN rooms r ON r.id = c.room_id
                 LEFT JOIN conversation_reads cr ON cr.conversation_id = c.id AND cr.user_id = ?
-                WHERE c.type = 'support'
-                ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC";
+                WHERE c.type = 'support' AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.sender_id=c.user_one_id)
+                ORDER BY (q.topic IS NOT NULL) DESC, COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC";
         $stmt = mysqli_prepare($conn, $sql);
         mysqli_stmt_bind_param($stmt, 'i', $uid);
     } else {
@@ -450,8 +369,7 @@ function chat_fetch_messages(mysqli $conn, int $conv_id, int $after_id, array $v
          FROM messages m
          LEFT JOIN users u ON u.id = m.sender_id
          WHERE m.conversation_id = ? AND m.id > ?
-         ORDER BY m.id ASC
-         LIMIT 200"
+         ORDER BY m.id " . ($after_id ? "ASC" : "DESC") . " LIMIT 200"
     );
     mysqli_stmt_bind_param($stmt, 'ii', $conv_id, $after_id);
     mysqli_stmt_execute($stmt);
@@ -466,5 +384,5 @@ function chat_fetch_messages(mysqli $conn, int $conv_id, int $after_id, array $v
     if ($maxId > $after_id) {
         chat_mark_read($conn, $conv_id, (int)$viewer['id'], $maxId);
     }
-    return $rows;
+    return $after_id ? $rows : array_reverse($rows);
 }

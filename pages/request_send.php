@@ -2,102 +2,47 @@
 require_once __DIR__ . '/../config/auth.php';
 require_role('student');
 
-// Chỉ cho phép gửi dữ liệu bằng phương thức POST
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+$room_id = (int)($_POST['room_id'] ?? 0);
+$student_id = (int)current_user_id();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $room_id < 1) {
     header('Location: ' . BASE_URL . 'pages/home.php');
     exit;
 }
-
-$room_id    = isset($_POST['room_id']) ? (int)$_POST['room_id'] : 0;
-$student_id = (int)current_user_id();
-$message    = trim($_POST['message'] ?? '');
-
-// Cắt lời nhắn tối đa 500 ký tự để tránh dữ liệu quá dài
-if (function_exists('mb_substr')) {
-    $message = mb_substr($message, 0, 500, 'UTF-8');
-} else {
-    $message = substr($message, 0, 500);
-}
-
-// Kiểm tra mã chống giả mạo form (CSRF)
+$back = BASE_URL . 'pages/room_detail.php?id=' . $room_id;
 if (!verify_csrf()) {
     set_flash('error', 'Phiên làm việc đã hết hạn, vui lòng thử lại.');
-    header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
+    header('Location: ' . $back);
     exit;
 }
 
-if ($room_id <= 0) {
-    set_flash('error', 'Phòng trọ không hợp lệ.');
-    header('Location: ' . BASE_URL . 'pages/home.php');
-    exit;
-}
-
-// 1. Truy vấn lại database để chắc chắn phòng tồn tại và còn trống
-$stmtRoom = mysqli_prepare($conn, 'SELECT id, room_code, status, owner_id, price FROM rooms WHERE id = ?');
-mysqli_stmt_bind_param($stmtRoom, 'i', $room_id);
-mysqli_stmt_execute($stmtRoom);
-$resRoom    = mysqli_stmt_get_result($stmtRoom);
-$found_room = mysqli_fetch_assoc($resRoom);
-mysqli_stmt_close($stmtRoom);
-
-if (!$found_room) {
-    set_flash('error', 'Phòng trọ không tồn tại hoặc đã bị gỡ.');
-    header('Location: ' . BASE_URL . 'pages/home.php');
-    exit;
-}
-
-if ($found_room['status'] !== 'available') {
-    set_flash('error', 'Phòng này đã có người thuê, bạn không thể gửi yêu cầu.');
-    header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
-    exit;
-}
-
-// 2. Kiểm tra sinh viên đã có yêu cầu đang chờ duyệt (pending) cho phòng này chưa
-$stmtCheck = mysqli_prepare(
-    $conn,
-    "SELECT id FROM rental_requests WHERE room_id = ? AND student_id = ? AND status = 'pending' LIMIT 1"
-);
-mysqli_stmt_bind_param($stmtCheck, 'ii', $room_id, $student_id);
-mysqli_stmt_execute($stmtCheck);
-$resCheck = mysqli_stmt_get_result($stmtCheck);
-$existing_req = mysqli_fetch_assoc($resCheck);
-mysqli_stmt_close($stmtCheck);
-
-if ($existing_req) {
-    set_flash('error', 'Bạn đã có một yêu cầu đang chờ chủ trọ duyệt cho phòng này.');
-    header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
-    exit;
-}
-
-// 3. Lưu yêu cầu thuê mới + tạo phiếu thanh toán giữ tiền trung gian (cùng 1 transaction)
-$message_db = ($message !== '') ? $message : null;
-mysqli_begin_transaction($conn);
+$count = filter_var($_POST['occupant_count'] ?? 1, FILTER_VALIDATE_INT);
+$message = is_string($_POST['message'] ?? null) ? mb_substr(trim($_POST['message']), 0, 500) : '';
+$conn->begin_transaction();
 try {
-    $stmtInsert = mysqli_prepare(
-        $conn,
-        'INSERT INTO rental_requests (room_id, student_id, message) VALUES (?, ?, ?)'
-    );
-    mysqli_stmt_bind_param($stmtInsert, 'iis', $room_id, $student_id, $message_db);
-    mysqli_stmt_execute($stmtInsert);
-    $new_request_id = (int)mysqli_insert_id($conn);
-    mysqli_stmt_close($stmtInsert);
+    $room = lock_room($conn, $room_id);
+    check_booking_capacity($room, (int)$count);
+    $stmt = $conn->prepare("SELECT id FROM rental_requests WHERE room_id = ? AND student_id = ? AND status = 'pending' LIMIT 1 FOR UPDATE");
+    $stmt->execute([$room_id, $student_id]);
+    if ($stmt->get_result()->num_rows) {
+        throw new DomainException('Bạn đã có yêu cầu đang chờ duyệt cho phòng này.');
+    }
+    if (isset($_POST['monthly_price']) && (int)$_POST['monthly_price'] !== (int)$room['price']) {
+        throw new DomainException('Giá phòng đã thay đổi. Hãy kiểm tra lại trước khi đặt thuê.');
+    }
 
-    $payment_id = payment_create(
-        $conn,
-        $new_request_id,
-        $student_id,
-        (int)$found_room['owner_id'],
-        $room_id,
-        (int)$found_room['price']
-    );
-    mysqli_commit($conn);
+    $stmt = $conn->prepare('INSERT INTO rental_requests (room_id, student_id, message, occupant_count) VALUES (?, ?, ?, ?)');
+    $stmt->execute([$room_id, $student_id, $message === '' ? null : $message, $count]);
+    $payment_id = payment_create($conn, $conn->insert_id, $student_id, $room['owner_id'], $room_id, $room['price']);
+    save_payment_shares($conn, $payment_id, payment_calc($room['price'])['amount'], $count,
+        current_user()['full_name'], $_POST['roommates'] ?? []);
+    $conn->commit();
 } catch (Throwable $e) {
-    mysqli_rollback($conn);
-    set_flash('error', 'Không thể tạo yêu cầu thuê, vui lòng thử lại.');
-    header('Location: ' . BASE_URL . 'pages/room_detail.php?id=' . $room_id);
+    $conn->rollback();
+    set_flash('error', $e instanceof DomainException ? $e->getMessage() : 'Không thể tạo yêu cầu thuê. Vui lòng thử lại.');
+    header('Location: ' . $back);
     exit;
 }
 
-set_flash('success', 'Đã tạo yêu cầu thuê phòng ' . $found_room['room_code'] . '. Vui lòng thanh toán để chủ trọ có thể xác nhận — tiền sẽ được PhòngTrọ giữ an toàn cho đến khi chủ trọ đồng ý.');
+set_flash('success', 'Đã tạo yêu cầu thuê phòng ' . $room['room_code'] . ' cho ' . $count . ' người.');
 header('Location: ' . BASE_URL . 'pages/checkout.php?id=' . $payment_id);
 exit;

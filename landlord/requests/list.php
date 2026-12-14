@@ -10,10 +10,10 @@ if (!in_array($status_filter, ['pending', 'approved', 'rejected', 'cancelled'], 
     $status_filter = '';
 }
 
-$sql = "SELECT rr.id, rr.room_id, rr.student_id, rr.message, rr.status, rr.created_at,
+$sql = "SELECT rr.id, rr.room_id, rr.occupant_count, rr.student_id, rr.message, rr.status, rr.created_at,
                r.room_code, r.address, r.price, r.status AS room_status,
                u.full_name AS student_name, u.phone AS student_phone, u.email AS student_email,
-               p.status AS pay_status, p.amount AS pay_amount, p.payout_amount AS pay_payout, p.code AS pay_code
+               p.id AS pay_id, p.status AS pay_status, p.amount AS pay_amount, p.payout_amount AS pay_payout, p.code AS pay_code
         FROM rental_requests rr
         JOIN rooms r ON rr.room_id = r.id
         JOIN users u ON rr.student_id = u.id
@@ -68,7 +68,7 @@ include __DIR__ . '/../../components/header.php';
     <div class="page-topbar">
       <div>
         <h1>Yêu cầu thuê phòng</h1>
-        <p>Khách thanh toán trước, PhòngTrọ giữ tiền trung gian. Bạn chấp nhận cho thuê → web giải ngân (trừ phí <?= e(payment_fee_percent()) ?>). Từ chối → khách được hoàn tiền tự động.</p>
+        <p>Duyệt khi đã nhận đủ tiền. Phí nền tảng là <?= e(payment_fee_percent()) ?>, khách được hoàn tiền nếu bạn từ chối.</p>
       </div>
       <div class="topbar-actions">
         <a class="btn btn-outline" href="<?= BASE_URL ?>landlord/rooms/list.php">Danh sách phòng</a>
@@ -104,15 +104,12 @@ include __DIR__ . '/../../components/header.php';
       </div>
     <?php else: ?>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table request-table">
           <thead>
             <tr>
               <th>Sinh viên</th>
               <th>Phòng đăng ký</th>
-              <th>Lời nhắn</th>
-              <th>Ngày gửi</th>
               <th>Thanh toán</th>
-              <th>Trạng thái</th>
               <th>Thao tác</th>
             </tr>
           </thead>
@@ -150,6 +147,10 @@ include __DIR__ . '/../../components/header.php';
                       </div>
                     </div>
                   </div>
+                  <div class="cell-sub">Gửi lúc <?= e(date('H:i · d/m/Y', strtotime($req_item['created_at']))) ?></div>
+                  <?php if (!empty($req_item['message'])): ?>
+                    <details><summary>Lời nhắn</summary><div class="cell-sub"><?= e($req_item['message']) ?></div></details>
+                  <?php endif; ?>
                 </td>
                 <td>
                   <div class="cell-title">
@@ -157,32 +158,30 @@ include __DIR__ . '/../../components/header.php';
                       Phòng <?= e($req_item['room_code']) ?>
                     </a>
                   </div>
-                  <div class="cell-sub"><?= e(format_price($req_item['price'])) ?>/tháng</div>
+                  <div class="cell-sub"><?= e(format_price($req_item['pay_amount'] ? $req_item['pay_amount'] / RENT_PAYMENT_MONTHS : $req_item['price'])) ?>/tháng</div>
+                  <?php if ($req_item['occupant_count'] > 1): ?>
+                    <details>
+                      <summary><?= (int)$req_item['occupant_count'] ?> người</summary>
+                      <?php foreach (payment_shares($conn, $req_item['pay_id']) as $person): ?>
+                        <div class="cell-sub"><?= e($person['full_name']) ?> · <?= e(format_price($person['amount'])) ?></div>
+                      <?php endforeach; ?>
+                    </details>
+                  <?php else: ?><div class="cell-sub">1 người</div><?php endif; ?>
                 </td>
-                <td style="max-width:240px;">
-                  <?php if (!empty($req_item['message'])): ?>
-                    <span style="color:var(--text-secondary);"><?= e($req_item['message']) ?></span>
-                  <?php else: ?>
-                    <span class="cell-sub" style="font-style:italic;">Không có lời nhắn</span>
-                  <?php endif; ?>
-                </td>
-                <td style="white-space:nowrap;font-size:13px;color:var(--text-secondary);">
-                  <?= e(date('d/m/Y H:i', strtotime($req_item['created_at']))) ?>
-                </td>
-                <td style="white-space:nowrap;">
+                <td>
                   <?php [$pay_label, $pay_badge] = payment_status_info($req_item['pay_status']); ?>
                   <span class="badge <?= $pay_badge ?>"><?= e($pay_label) ?></span>
                   <?php if (!empty($req_item['pay_amount'])): ?>
                     <div class="cell-sub" style="margin-top:4px;">
-                      Khách trả <?= e(format_price($req_item['pay_amount'])) ?><br>
-                      Bạn nhận <strong><?= e(format_price($req_item['pay_payout'])) ?></strong>
+                      Tổng phiếu <?= e(format_price($req_item['pay_amount'])) ?><br>
+                      <?php if ($req_status === 'pending' || $req_status === 'approved'): ?>
+                        <?= $req_status === 'approved' ? 'Đã nhận' : 'Nhận khi duyệt' ?> <strong><?= e(format_price($req_item['pay_payout'])) ?></strong>
+                      <?php endif; ?>
                     </div>
                   <?php endif; ?>
                 </td>
                 <td>
-                  <span class="badge <?= $badge_class ?>"><?= $badge_label ?></span>
-                </td>
-                <td>
+                  <div class="request-status"><span class="badge <?= $badge_class ?>"><?= $badge_label ?></span></div>
                   <?php $can_approve = ($req_item['pay_status'] === 'held'); ?>
                   <?php if ($req_status === 'pending'): ?>
                     <div class="action-group">

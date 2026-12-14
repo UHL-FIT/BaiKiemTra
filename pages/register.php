@@ -10,6 +10,9 @@ $errors    = [];
 $full_name = '';
 $email     = '';
 $phone     = '';
+$returnRoom = max(0, (int)($_GET['room_id'] ?? 0));
+$returnCount = max(1, (int)($_GET['occupant_count'] ?? 1));
+$returnQuery = $returnRoom ? '&room_id='.$returnRoom.'&occupant_count='.$returnCount : '';
 $role      = 'student';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -56,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
 
-        header('Location: login.php?registered=1');
+        header('Location: login.php?registered=1' . $returnQuery);
         exit;
     }
 }
@@ -80,7 +83,7 @@ $page_css   = ['auth.css'];
       <div class="alert alert-error"><?= e($error) ?></div>
     <?php endforeach; ?>
 
-    <form method="post" action="register.php">
+    <form method="post" action="">
       <div class="form-group">
         <label for="reg_name">Họ và tên <span class="label-required">*</span></label>
         <input id="reg_name" type="text" name="full_name" required placeholder="Nguyễn Văn A" value="<?= e($full_name) ?>">
@@ -139,7 +142,7 @@ $page_css   = ['auth.css'];
       <button class="btn btn-block" type="submit">Tạo tài khoản</button>
     </form>
 
-    <p class="form-footer">Đã có tài khoản? <a href="login.php">Đăng nhập</a></p>
+    <p class="form-footer">Đã có tài khoản? <a href="login.php?<?= e(ltrim($returnQuery, '&')) ?>">Đăng nhập</a></p>
   </div>
 </div>
 

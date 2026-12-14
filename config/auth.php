@@ -137,5 +137,6 @@ function format_area($area) {
     return rtrim(rtrim(number_format((float)$area, 1, '.', ''), '0'), '.');
 }
 
+require_once __DIR__ . '/rooms.php';
 require_once __DIR__ . '/payment.php';
 require_once __DIR__ . '/chat.php';
