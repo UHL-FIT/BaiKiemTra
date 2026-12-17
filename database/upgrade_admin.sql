@@ -1,0 +1,4 @@
+ALTER TABLE users
+    MODIFY role ENUM('student','landlord','admin') NOT NULL,
+    ADD COLUMN IF NOT EXISTS is_locked TINYINT(1) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS auth_version INT UNSIGNED NOT NULL DEFAULT 0;
