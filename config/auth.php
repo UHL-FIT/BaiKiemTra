@@ -1,23 +1,23 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) { //Bằng nhau hoàn toàn
+if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 // Tên thư mục dự án trong htdocs. CẢ NHÓM PHẢI ĐẶT CÙNG TÊN.
 define('BASE_URL', '/BaiKiemTra/');
 
-// ===== Cấu hình thanh toán giữ tiền trung gian (mô phỏng) =====
-define('PLATFORM_FEE_RATE', 0.05);          // Phí nền tảng 5% trừ vào tiền giải ngân cho chủ trọ
-define('RENT_PAYMENT_MONTHS', 2);           // Khách trả trước: 1 tháng cọc + 1 tháng đầu
-define('PLATFORM_BANK_ID', 'MB');           // Mã ngân hàng theo chuẩn VietQR (minh họa)
-define('PLATFORM_BANK_NAME', 'MB Bank');
-define('PLATFORM_BANK_ACCOUNT', '0123456789');
-define('PLATFORM_ACCOUNT_NAME', 'CONG TY PHONGTRO');
-
-// ===== Cấu hình chat =====
-define('CHAT_MAX_UPLOAD_BYTES', 200 * 1024 * 1024); // 200MB / file ảnh hoặc video
-
 require_once __DIR__ . '/database.php';
+if (isset($_SESSION['user'])) {
+    $sessionCheck = $conn->prepare('SELECT role,auth_version FROM users WHERE id=? AND is_locked=0');
+    $sessionCheck->execute([current_user_id()]);
+    $activeUser = $sessionCheck->get_result()->fetch_assoc();
+    if (!$activeUser || !in_array($activeUser['role'], ['student','landlord','admin'], true)
+        || $activeUser['role'] !== ($_SESSION['user']['role'] ?? '')
+        || (int)$activeUser['auth_version'] !== ($_SESSION['user']['auth_version'] ?? -1)) {
+        unset($_SESSION['user'], $_SESSION['csrf_token']);
+        set_flash('error', 'Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.');
+    }
+}
 
 function is_logged_in() {
     return isset($_SESSION['user']);
@@ -34,11 +34,13 @@ function current_user_id() {
 // Gọi sau khi kiểm tra đúng email + mật khẩu
 function login_user($user) {
     session_regenerate_id(true);
+    unset($_SESSION["csrf_token"]);
     $_SESSION['user'] = [
         'id'        => $user['id'],
         'full_name' => $user['full_name'],
         'email'     => $user['email'],
         'role'      => $user['role'],
+        'auth_version' => (int)$user['auth_version'],
     ];
 }
 
@@ -126,7 +128,7 @@ function verify_csrf() {
 
 function is_current_route($needle) {
     $uri = $_SERVER['REQUEST_URI'] ?? '';
-    return strpos($uri, $needle) !== false;
+    return str_contains(parse_url($uri, PHP_URL_PATH), $needle);
 }
 
 function format_area($area) {
@@ -138,5 +140,33 @@ function format_area($area) {
 }
 
 require_once __DIR__ . '/rooms.php';
-require_once __DIR__ . '/payment.php';
-require_once __DIR__ . '/chat.php';
+
+function redirect(string $path): never {
+    header('Location: ' . BASE_URL . $path, true, 303);
+    exit;
+}
+
+function input_text(array $input, string $key): string {
+    return is_string($input[$key] ?? null) ? trim($input[$key]) : '';
+}
+
+function positive_id($value): int {
+    return (int)filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+}
+
+function require_post(): void {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        header('Allow: POST');
+        http_response_code(405);
+        exit('Phương thức không hợp lệ.');
+    }
+    if (!verify_csrf()) {
+        http_response_code(403);
+        exit('Phiên làm việc hết hạn. Vui lòng tải lại trang.');
+    }
+}
+
+function flash_error(Throwable $error): void {
+    if (!($error instanceof DomainException)) error_log($error->getMessage());
+    set_flash('error', $error instanceof DomainException ? $error->getMessage() : 'Không lưu được thay đổi. Vui lòng thử lại.');
+}

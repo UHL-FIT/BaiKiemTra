@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../config/auth.php';
+require_once __DIR__ . '/../../config/requests.php';
 require_once __DIR__ . '/../_helpers.php';
 require_role('landlord');
 
@@ -8,7 +8,7 @@ $room_id = $room_id ?? 0;
 $room = null;
 $photos = [];
 if ($room_id) {
-    $stmt = $conn->prepare('SELECT * FROM rooms WHERE id = ? AND owner_id = ?');
+    $stmt = $conn->prepare('SELECT * FROM rooms WHERE id = ? AND owner_id = ? AND deleted_at IS NULL');
     $stmt->execute([$room_id, $landlord_id]);
     $room = $stmt->get_result()->fetch_assoc();
     if (!$room) {
@@ -18,6 +18,7 @@ if ($room_id) {
     }
     $photos = room_photos($conn, $room);
 }
+$captions = $room_id ? photo_captions($conn, $room_id) : [];
 $fields = [
     'room_code' => '', 'address' => '', 'price' => '', 'area' => '',
     'max_people' => '2', 'status' => 'available', 'description' => '',
@@ -37,11 +38,11 @@ if ($post) {
         $fields['address'] === '' || mb_strlen($fields['address']) > 255) {
         $errors[] = 'Hãy nhập mã phòng và địa chỉ hợp lệ.';
     }
-    if (!filter_var($fields['price'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>100000,'max_range'=>intdiv(2147483647, RENT_PAYMENT_MONTHS)]])) {
-        $errors[] = 'Giá thuê phải là số nguyên từ 100.000đ và trong giới hạn thanh toán.';
+    if (!filter_var($fields['price'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>100000,'max_range'=>2147483647]])) {
+        $errors[] = 'Giá thuê từ 100.000 đến 2.147.483.647 đồng, nhập số nguyên.';
     }
-    if ($fields['area'] !== '' && (!is_numeric($fields['area']) || (float)$fields['area'] <= 0)) {
-        $errors[] = 'Diện tích phải lớn hơn 0.';
+    if (!preg_match('/^\d{1,7}(\.\d)?$/D', $fields['area']) || (float)$fields['area'] <= 0) {
+        $errors[] = 'Nhập diện tích dương, tối đa một chữ số thập phân.';
     }
     $capacity = filter_var($fields['max_people'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>20]]);
     if (!$capacity) {
@@ -61,6 +62,24 @@ if ($post) {
     if (!empty($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
         array_unshift($files, $_FILES['image']);
     }
+    $byImage = [];
+    foreach ($kept as $id => $image) {
+        $byImage[$image] = trim((string)($_POST['caption'][$id] ?? $captions[$image] ?? ''));
+    }
+    $newLabels = [];
+    foreach ((array)($_POST['new_caption'] ?? []) as $pos => $label) {
+        if (!is_string($label)) {
+            $errors[] = 'Chú thích ảnh không hợp lệ.';
+            break;
+        }
+        $newLabels[$pos] = trim($label);
+    }
+    foreach (array_merge($byImage, $newLabels) as $label) {
+        if (mb_strlen($label) > 80) {
+            $errors[] = 'Chú thích ảnh tối đa 80 ký tự.';
+            break;
+        }
+    }
     $total = count($kept) + count($files);
     if ($total < 1 || $total > 6) {
         $errors[] = 'Mỗi phòng cần từ 1 đến 6 ảnh. Hãy kiểm tra ảnh đang giữ và ảnh mới.';
@@ -72,19 +91,18 @@ if ($post) {
         try {
             if ($room_id) {
                 $locked = lock_room($conn, $room_id);
-                if (!$locked || (int)$locked['owner_id'] !== $landlord_id || room_photos($conn, $locked) !== $photos) {
+                if (!$locked || (int)$locked['owner_id'] !== $landlord_id || room_photos($conn, $locked) !== $photos
+                    || photo_captions($conn, $room_id) !== $captions) {
                     throw new DomainException('Ảnh phòng vừa thay đổi. Vui lòng tải lại trang.');
                 }
-                if ($locked['tenant_count'] > $capacity || ($locked['tenant_count'] === $capacity && $fields['status'] === 'available')) {
-                    throw new DomainException('Phòng đang có ' . $locked['tenant_count'] . ' người. Hãy kiểm tra sức chứa và trạng thái.');
-                }
             }
-            foreach ($files as $file) {
+            foreach ($files as $pos => $file) {
                 [$path, $error] = handle_room_image_upload($file);
                 if ($error !== '') {
                     throw new DomainException($error);
                 }
                 $uploaded[] = $path;
+                $byImage[$path] = $newLabels[$pos] ?? '';
             }
             $all = array_merge(array_values($kept), $uploaded);
             $cover = array_shift($all);
@@ -93,6 +111,7 @@ if ($post) {
             if ($room_id) {
                 $stmt = $conn->prepare('UPDATE rooms SET room_code=?, address=?, price=?, area=?, max_people=?, description=?, image=?, status=? WHERE id=? AND owner_id=?');
                 $stmt->execute([...$values, $room_id, $landlord_id]);
+                if ($fields['status'] === 'rented') close_waiting($conn, $room_id);
                 $conn->prepare('DELETE FROM room_photos WHERE room_id = ?')->execute([$room_id]);
             } else {
                 $stmt = $conn->prepare('INSERT INTO rooms (room_code,address,price,area,max_people,description,image,status,owner_id) VALUES (?,?,?,?,?,?,?,?,?)');
@@ -102,6 +121,11 @@ if ($post) {
             $stmt = $conn->prepare('INSERT INTO room_photos (room_id,image) VALUES (?,?)');
             foreach ($all as $image) {
                 $stmt->execute([$room_id, $image]);
+            }
+            $conn->prepare('DELETE FROM photo_captions WHERE room_id=?')->execute([$room_id]);
+            $saveCaption = $conn->prepare('INSERT INTO photo_captions (room_id,image,caption) VALUES (?,?,?)');
+            foreach ($byImage as $image => $label) {
+                if ($label !== '') $saveCaption->execute([$room_id, $image, $label]);
             }
             $conn->commit();
         } catch (Throwable $e) {
@@ -124,17 +148,14 @@ if ($post) {
 
 $title = $room ? 'Chỉnh sửa phòng ' . $room['room_code'] : 'Đăng phòng trọ mới';
 $page_title = $title . ' — PhòngTrọ';
-$page_css = ['landlord.css'];
-$is_landlord_layout = true;
 include __DIR__ . '/../../components/header.php';
 ?>
 <div class="landlord-shell">
-  <?php include __DIR__ . '/../../components/sidebar.php'; ?>
   <main class="landlord-main">
     <div class="page-topbar">
       <div>
         <h1><?= e($title) ?></h1>
-        <p>Cập nhật thông tin, sức chứa và hình ảnh để người thuê dễ lựa chọn.</p>
+        <p>Khi chuyển sang Đã thuê, các yêu cầu đang chờ của phòng sẽ bị từ chối.</p>
       </div>
       <div class="topbar-actions">
         <?php if ($room): ?><a class="btn btn-outline" href="<?= BASE_URL ?>pages/room_detail.php?id=<?= $room_id ?>">Xem tin</a><?php endif; ?>
@@ -164,8 +185,8 @@ include __DIR__ . '/../../components/header.php';
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="area">Diện tích (m²)</label>
-          <input id="area" type="number" name="area" min="0.1" step="0.1" placeholder="VD: 22" value="<?= e($fields['area']) ?>">
+          <label for="area">Diện tích (m²) *</label>
+          <input id="area" type="number" name="area" required min="0.1" step="0.1" placeholder="VD: 22" value="<?= e($fields['area']) ?>">
         </div>
         <div class="form-group">
           <label for="max_people">Số người ở tối đa *</label>
@@ -174,8 +195,8 @@ include __DIR__ . '/../../components/header.php';
       </div>
       <div class="form-group">
         <label for="price">Giá thuê cả phòng mỗi tháng (đ) *</label>
-        <input id="price" type="number" name="price" required min="100000" max="<?= intdiv(2147483647, RENT_PAYMENT_MONTHS) ?>" step="1" placeholder="VD: 2500000" value="<?= e($fields['price']) ?>">
-        <span class="form-hint" id="feeHint" data-rate="<?= PLATFORM_FEE_RATE ?>" data-months="<?= RENT_PAYMENT_MONTHS ?>"></span>
+        <input id="price" type="number" name="price" required min="100000" max="<?= 2147483647 ?>" step="1" placeholder="VD: 2500000" value="<?= e($fields['price']) ?>">
+
       </div>
       <div class="form-group">
         <label for="description">Mô tả phòng trọ *</label>
@@ -185,9 +206,10 @@ include __DIR__ . '/../../components/header.php';
       <p class="form-hint">Từ 1 đến 6 ảnh JPG, PNG, WebP hoặc GIF, tối đa 5 MB mỗi ảnh. Ảnh đầu tiên là ảnh bìa. Đánh dấu ảnh muốn bỏ rồi lưu để áp dụng.</p>
       <div class="photo-editor" id="oldPhotos">
         <?php foreach ($photos as $id => $image): ?>
-          <label><img src="<?= e(room_image_url($image)) ?>" alt="Ảnh phòng đã đăng">
-            <span><input type="checkbox" name="remove[]" value="<?= $id ?>"> Bỏ ảnh <?= $id === 0 ? 'bìa' : '' ?></span>
-          </label>
+          <div><img src="<?= e(room_image_url($image)) ?>" alt="Ảnh phòng đã đăng">
+            <input type="text" maxlength="80" aria-label="Chú thích ảnh" placeholder="Chú thích ảnh" name="caption[<?= (int)$id ?>]" value="<?= e($byImage[$image] ?? $captions[$image] ?? '') ?>">
+            <label><input type="checkbox" name="remove[]" value="<?= $id ?>"> Bỏ ảnh <?= $id === 0 ? 'bìa' : '' ?></label>
+          </div>
         <?php endforeach; ?>
       </div>
       <label class="photo-upload">

@@ -1,26 +1,8 @@
-const priceField = document.querySelector('#price');
-const hint = document.querySelector('#feeHint');
-const capacity = document.querySelector('#max_people');
-function updateRent() {
-  const price = priceField.valueAsNumber;
-  const total = price * Number(hint.dataset.months);
-  const fee = Math.round(total * Number(hint.dataset.rate));
-  const money = amount => amount.toLocaleString('vi-VN') + 'đ';
-  hint.textContent = price > 0
-    ? 'Khách trả trước ' + money(total) + '. Sau phí ' + money(fee) + ', bạn nhận ' + money(total - fee) + '.'
-    : 'Phí nền tảng ' + (Number(hint.dataset.rate) * 100) + '% khi thuê thành công.';
-  if (price > 0 && capacity.validity.valid && capacity.valueAsNumber > 1) {
-    hint.textContent += ' Nếu ở đủ ' + capacity.value + ' người, mỗi người thuê khoảng ' + money(Math.round(price / capacity.valueAsNumber)) + '/tháng.';
-  }
-}
-priceField.addEventListener('input', updateRent);
-capacity.addEventListener('input', updateRent);
-updateRent();
-
 const picker = document.querySelector('#room_image');
 const oldPhotos = document.querySelector('#oldPhotos');
 const preview = document.querySelector('#newPhotos');
 const photoHint = document.querySelector('#photoHint');
+const labels = new WeakMap();
 let selected = [];
 function renderPhotos() {
   const data = new DataTransfer();
@@ -40,11 +22,19 @@ function renderPhotos() {
       selected.splice(index, 1);
       renderPhotos();
     });
-    tile.append(img, remove);
+    const caption = document.createElement('input');
+    caption.name = 'new_caption[]';
+    caption.type = 'text';
+    caption.maxLength = 80;
+    caption.placeholder = 'Chú thích ảnh';
+    caption.setAttribute('aria-label', 'Chú thích ảnh ' + (index + 1));
+    caption.value = labels.get(file) || '';
+    caption.addEventListener('input', () => labels.set(file, caption.value));
+    tile.append(img, caption, remove);
     preview.appendChild(tile);
   });
   picker.files = data.files;
-  const count = oldPhotos.querySelectorAll('input:not(:checked)').length + selected.length;
+  const count = oldPhotos.querySelectorAll('input[type=checkbox]:not(:checked)').length + selected.length;
   let error = '';
   if (count > 6 || count < 1) error = 'Hãy chọn từ 1 đến 6 ảnh.';
   if (selected.some(file => file.size > 5 * 1024 * 1024)) error = 'Mỗi ảnh không được vượt quá 5 MB.';

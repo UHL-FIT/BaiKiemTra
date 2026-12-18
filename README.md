@@ -1,32 +1,36 @@
-# PhòngTrọ · CNTT K1B
+# PhòngTrọ · Nhóm 04
 
-Website PHP quản lý phòng trọ, yêu cầu thuê theo nhóm và thanh toán mô phỏng trong học phần Lập trình Web, Trường Đại học Hạ Long.
+Website PHP 8.2 và MariaDB dành cho sinh viên và chủ trọ. Không cần thư viện bên ngoài.
 
-![Trang tìm trọ](docs/trang-chu.jpg)
+## Cài mới
 
-## Chạy trên XAMPP
+1. Đặt thư mục BaiKiemTra vào htdocs của XAMPP. Khởi động Apache và MariaDB.
+2. Khi chưa có cơ sở dữ liệu, nhập database/phongtro.sql bằng phpMyAdmin. Tệp tạo cơ sở dữ liệu phongtro và năm bảng rỗng. Không nhập đè lên bản đang sử dụng.
+3. Kiểm tra config/database.php. Nếu cần thông số riêng, tạo local-only/database.php để gán biến $host, $user, $password, $db theo máy và chặn truy cập thư mục này trên web. Không đưa thông tin kết nối riêng vào Git.
+4. Mở http://localhost/BaiKiemTra/ và đăng ký một chủ trọ, một sinh viên bằng giao diện. Mỗi tin cần từ một tới sáu ảnh. Apache cần quyền ghi vào uploads/rooms. PHP cần mysqli, mbstring và thư mục tạm có quyền ghi.
+5. Nếu dùng tên thư mục khác, sửa BASE_URL trong config/auth.php.
 
-Dùng PHP 8.2 có MySQLi, Fileinfo và mbstring, cùng Apache và MariaDB. Đặt thư mục tại `htdocs/BaiKiemTra` để khớp với `BASE_URL` trong `config/auth.php`. Bật Apache và MariaDB, kiểm tra `config/database.php` và mở [trang chủ](http://localhost/BaiKiemTra/pages/home.php).
+## Nâng cấp bản cũ
 
-**Máy đã cấu hình MariaDB riêng.** Nếu có tệp `local-only\Mo-PhongTro.cmd`, hãy bật Apache trong XAMPP rồi nhấp đúp vào tệp này sau mỗi lần khởi động máy. Tệp sẽ kiểm tra MariaDB trên cổng 18309, khởi động nếu cần và mở trang chủ. Nút MySQL trong XAMPP điều khiển máy chủ khác trên cổng 3306. Nếu gặp lỗi 503, hãy thử mở lại tệp trên và kiểm tra `local-only\server.log` trước khi thay đổi dữ liệu.
-
-- **Cài mới trong môi trường trống** – nhập `database/phongtro.sql`. Tệp này **xóa và tạo lại** cơ sở dữ liệu phongtro. Bộ cài có 13 phòng, bao gồm 10 tin minh họa có ảnh do AI tạo.
-- **Nâng cấp dữ liệu đang dùng** – sao lưu trước. Nếu chưa có bảng thanh toán và trò chuyện, chạy `database/migration_payment_chat.sql` trước. Trong cơ sở dữ liệu phongtro, chạy `database/migration_room_sharing.sql`, sau đó chạy `database/seed_demo_rooms.sql` nếu muốn bổ sung 10 tin của chủ trọ mẫu. Tệp bổ sung bỏ qua mã đã có, cần tài khoản chủ trọ mẫu.
-- **Chuyển máy** – sao lưu cả cơ sở dữ liệu và thư mục `uploads`. Mỗi tin cần 1–6 ảnh, tối đa 5 MB mỗi tệp. Máy chủ cần có quyền ghi vào thư mục ảnh.
-- **Thiết lập riêng** – khi có `local-only/database.php`, tệp đó đặt lại các biến kết nối cho máy hiện tại. Không đưa thư mục này vào Git hoặc triển khai lên máy chủ công cộng. Khi thử bằng PHP CLI, chỉ chạy trong bản sao không có dữ liệu riêng.
-
-## Thực hành
-
-Với bản cài cũ đã có trò chuyện, chạy `database/migration_support.sql` một lần trong cơ sở dữ liệu `phongtro`. Bản cài mới đã có bảng này. Mục Hỗ trợ dùng từ khóa tiếng Việt có dấu hoặc không dấu. Khi có sự cố, quản trị viên vào Quản trị → Hỗ trợ chờ phản hồi, chọn Trả lời. Tin trả lời đưa hội thoại khỏi hàng chờ và không thay đổi giao dịch.
-
-1. Mở trang chủ, chọn ba người, chọn **Còn trống**. Xem mô tả, ảnh và dự toán theo nhóm tại HL304.
-2. Đăng nhập bằng tài khoản sinh viên mẫu trong tệp cài đặt. Nhập thêm hai tên, gửi một yêu cầu chung. Người đại diện có thể đổi số lượng trước khi báo chuyển.
-3. Mở từng phần trên phiếu. Tổng tiền bằng một tháng cọc và tháng đầu. Chênh lệch giữa các phần tối đa một đồng. Dùng chức năng báo chuyển mô phỏng cho từng thành viên. **Không chuyển tiền thật.**
-4. Nhân viên kiểm tra khi nhóm báo đủ. Nếu một phần chưa khớp, yêu cầu báo lại đúng phần đó. Sau khi xác nhận giữ tiền, chủ trọ có thể duyệt để tạo hồ sơ cho từng người và cập nhật phòng.
-5. Xem [báo cáo Word](docs/Bao_cao_PhongTro_CNTT_K1B.docx) hoặc [bản PDF](docs/Bao_cao_PhongTro_CNTT_K1B.pdf) để đối chiếu sơ đồ, 24 ca thử và hướng dẫn theo vai trò.
+Sao lưu trước khi nâng cấp. Chọn đúng cơ sở dữ liệu có users, rooms, room_photos, photo_captions và rental_requests. Chạy database/upgrade_13.sql một lần bằng người có quyền ALTER. Cột deleted_at giúp giữ lịch sử khi xóa tin. Những bảng cũ ngoài phạm vi không được ứng dụng truy vấn. Không xóa dữ liệu để cài lại.
 
 ## Kiểm tra nhanh
 
-Từ thư mục gốc, chạy `php tests/room_sharing.php`. Lệnh kiểm tra 140 tổ hợp chia tiền, mã thành viên, số tiền đã báo và giới hạn chỗ. Lệnh không ghi dữ liệu vào hệ thống.
+| Mã | Cách kiểm tra |
+| --- | --- |
+| UC01–03 | Tạo tài khoản, đăng nhập, nhấn tên cá nhân và sửa họ tên hoặc điện thoại. |
+| UC04–06 | Mở danh sách khi chưa đăng nhập, kết hợp khoảng giá, diện tích, địa điểm và mở tin. |
+| UC07–10 | Chủ trọ đăng tin, cập nhật, kiểm tra Phòng của tôi và xóa một tin thử. |
+| UC11–13 | Hai sinh viên gửi yêu cầu cho cùng một phòng. Chủ trọ xác nhận một yêu cầu. Kiểm tra hai kết quả khác nhau ở Yêu cầu của tôi. Với phòng khác, từ chối riêng một yêu cầu và kiểm tra phòng vẫn trống. |
 
-Các địa chỉ, tài khoản, giá và hình trong bộ cài chỉ dùng minh họa. Danh sách phòng đã lưu nằm trên trình duyệt. Website không kết nối hệ thống đối soát ngân hàng.
+Đăng xuất ở thanh điều hướng để đổi tài khoản. Yêu cầu không giữ chỗ. Mỗi lượt xác nhận chỉ dành cho một yêu cầu. Chuyển phòng sang Đã thuê hoặc xóa tin cũng kết thúc các yêu cầu đang chờ của phòng đó. Khi cho thuê lại, chủ trọ cập nhật phòng thành Còn trống. Lịch sử cũ vẫn giữ kết quả tại thời điểm xét duyệt.
+
+## Quản trị tài khoản (UC14–UC16)
+
+Với bản 13 chức năng, chạy database/upgrade_admin.sql trên đúng cơ sở dữ liệu bằng tài khoản có quyền ALTER. Đăng nhập bằng Admin hiện có. Các phiên cũ cần đăng nhập lại.
+
+Cài mới bằng phongtro.sql đã có cấu trúc cần thiết. Đăng ký một tài khoản sinh viên riêng chưa gửi yêu cầu, rồi chạy lệnh sau trong thư mục dự án, thay EMAIL bằng email vừa đăng ký.
+
+    G:\xampp\php\php.exe database/first_admin.php EMAIL
+
+Lệnh chỉ hoạt động khi chưa có Admin. Mở pages/admin.php sau khi đăng nhập để xem danh sách, khóa hoặc mở khóa và đổi vai trò. Việc cấp quyền Admin cần được cân nhắc vì giao diện bảo vệ mọi tài khoản Admin khỏi khóa hoặc hạ quyền. Tài khoản đang có tin chưa xóa hoặc yêu cầu chờ phải xử lý xong trước khi chuyển vai trò. Khóa tài khoản không tự gỡ tin.
